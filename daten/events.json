@@ -1,5 +1,5 @@
 {
- "stand": "2026-11-27T17:37",
+ "stand": "2026-11-30T17:33",
  "quelle": "https://board.de.metin2.gameforge.com/index.php?thread/90381-eventkalender/",
  "plaene": [
   {
@@ -327,6 +327,13 @@
  ],
  "news": [
   {
+   "name": "Ein Weihnachtsfest voller Action!",
+   "thread": "Ein Weihnachtsfest voller Action!",
+   "url": "https://board.de.metin2.gameforge.com/index.php?thread/134949-ein-weihnachtsfest-voller-action/",
+   "start": "2026-12-01T00:00",
+   "ende": "2027-01-08T23:59"
+  },
+  {
    "name": "Willkommen auf der Schatzinsel",
    "thread": "Events im Doppelpack: Schatzsuche und Anderwelt!",
    "url": "https://board.de.metin2.gameforge.com/index.php?thread/134893-events-im-doppelpack-schatzsuche-und-anderwelt/",
@@ -345,10 +352,6 @@
  "wartung": {
   "posts": [
    {
-    "datum": "2026-11-11T13:14:56+01:00",
-    "text": "Die Wartungsarbeiten wurden erfolgreich beendet und die Server sind wieder online."
-   },
-   {
     "datum": "2026-11-17T10:27:06+01:00",
     "text": "Liebe Community, die nächste wöchentliche Wartung findet am Mittwoch, den 18.11., um 09:00 Uhr statt."
    },
@@ -359,11 +362,15 @@
    {
     "datum": "2026-11-23T16:14:06+01:00",
     "text": "Liebe Community, die nächste wöchentliche Wartung findet am Mittwoch, den 25.11., um 09:00 Uhr statt."
+   },
+   {
+    "datum": "2026-11-30T12:41:26+01:00",
+    "text": "Liebe Community, die nächste wöchentliche Wartung findet am Mittwoch, den 02.12., um 09:00 Uhr statt."
    }
   ],
-  "naechste": "2026-11-25T09:00",
+  "naechste": "2026-12-02T09:00",
   "beendet": "2026-11-18T13:00:30+01:00",
-  "angekuendigt": "2026-11-23T16:14:06+01:00"
+  "angekuendigt": "2026-11-30T12:41:26+01:00"
  },
  "neuigkeiten": [
   {
