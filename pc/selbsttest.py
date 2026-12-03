@@ -49,7 +49,10 @@ def test():
         assert req('/clients?key=' + v.CFG['schluessel'], {'Cf-Ray': 'x', 'Cf-Connecting-Ip': '5.6.7.8'}) == 429
         print('Fernzugang: ok', flush=True)
         # verdeckt: anderes Fenster drüberlegen
-        top = tk.Toplevel(root); top.geometry('800x600+50+50'); top.configure(bg='#00ff00'); top.lift(); top.update(); time.sleep(1)
+        fertig = threading.Event()
+        def decken():  # Tk nur im Haupt-Thread anfassen
+            top = tk.Toplevel(root); top.geometry('800x600+50+50'); top.configure(bg='#00ff00'); top.lift(); top.update(); fertig.set()
+        root.after(0, decken); fertig.wait(10); time.sleep(1)
         v._cache.clear()
         data = urllib.request.urlopen(f'{base}/bild/{cl[0]["id"]}?w=640&code={v.CFG["code"]}', timeout=20).read()
         px = Image.open(io.BytesIO(data)).convert('RGB').resize((8, 6)).getpixel((1, 5)); print('Verdeckt, Farbe:', px)
