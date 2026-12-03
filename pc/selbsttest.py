@@ -1,6 +1,8 @@
 """Selbsttest für den Build auf Windows: öffnet ein Fenster namens „METIN2 Testfenster“,
 startet den Viewer-Server und prüft, ob das Fenster gefunden und als Bild geliefert wird."""
-import json, threading, time, tkinter as tk, urllib.request, sys, io
+import json, os, threading, time, tkinter as tk, urllib.request, urllib.error, sys, io
+import faulthandler
+faulthandler.dump_traceback_later(150, exit=True)  # hängt etwas, nach 150 s abbrechen und zeigen wo
 sys.argv.append('--ohne-fenster')
 import metin2_viewer as v
 from PIL import Image
@@ -16,26 +18,28 @@ def test():
         threading.Thread(target=v.run_server, daemon=True).start()
         time.sleep(1)
         base = f'http://127.0.0.1:{v.CFG["port"]}'
-        h = json.load(urllib.request.urlopen(base + '/hallo'))
+        h = json.load(urllib.request.urlopen(base + '/hallo', timeout=20))
         assert h['app'] == 'Metin2-Viewer', h
         try:
-            urllib.request.urlopen(base + '/clients?code=falsch'); raise SystemExit('Falscher Code wurde akzeptiert!')
+            urllib.request.urlopen(base + '/clients?code=falsch', timeout=20); raise SystemExit('Falscher Code wurde akzeptiert!')
         except urllib.error.HTTPError as e:
             assert e.code == 403
-        cl = json.load(urllib.request.urlopen(base + '/clients?code=' + v.CFG['code']))['clients']
+        print('Teste Clients …', flush=True)
+        cl = json.load(urllib.request.urlopen(base + '/clients?code=' + v.CFG['code'], timeout=20))['clients']
         print('Clients:', cl)
         assert cl, 'Testfenster nicht gefunden'
-        data = urllib.request.urlopen(f'{base}/bild/{cl[0]["id"]}?w=640&code={v.CFG["code"]}').read()
+        data = urllib.request.urlopen(f'{base}/bild/{cl[0]["id"]}?w=640&code={v.CFG["code"]}', timeout=20).read()
         img = Image.open(io.BytesIO(data)); print('Bild:', img.size, img.format)
         px = img.convert('RGB').resize((8, 6)).getpixel((1, 5)); print('Farbe unten links:', px)
         assert img.format == 'JPEG' and img.width == 640, 'Bild falsch'
         assert px[0] > 120 and px[1] < 100, 'Bild ist nicht das Testfenster (rot erwartet)'
         # Zugang von unterwegs (über Cloudflare): nur mit langem Schlüssel
-        fz = json.load(urllib.request.urlopen(base + '/fernzugang?code=' + v.CFG['code']))
+        print('Teste Fernzugang …', flush=True)
+        fz = json.load(urllib.request.urlopen(base + '/fernzugang?code=' + v.CFG['code'], timeout=20))
         assert fz['schluessel'] == v.CFG['schluessel']
         def req(path, hdr):
             r = urllib.request.Request(base + path, headers=hdr)
-            try: return urllib.request.urlopen(r).status
+            try: return urllib.request.urlopen(r, timeout=20).status
             except urllib.error.HTTPError as e: return e.code
         assert req('/clients?code=' + v.CFG['code'], {'Cf-Ray': 'x', 'Cf-Connecting-Ip': '1.2.3.4'}) == 403, 'Code darf von unterwegs nicht reichen'
         assert req('/clients?key=' + v.CFG['schluessel'], {'Cf-Ray': 'x', 'Cf-Connecting-Ip': '1.2.3.4'}) == 200
@@ -43,11 +47,11 @@ def test():
         codes = [req('/clients?key=falsch', {'Cf-Ray': 'x', 'Cf-Connecting-Ip': '5.6.7.8'}) for _ in range(9)]
         assert codes[-1] == 429, codes
         assert req('/clients?key=' + v.CFG['schluessel'], {'Cf-Ray': 'x', 'Cf-Connecting-Ip': '5.6.7.8'}) == 429
-        print('Fernzugang: ok')
+        print('Fernzugang: ok', flush=True)
         # verdeckt: anderes Fenster drüberlegen
         top = tk.Toplevel(root); top.geometry('800x600+50+50'); top.configure(bg='#00ff00'); top.lift(); top.update(); time.sleep(1)
         v._cache.clear()
-        data = urllib.request.urlopen(f'{base}/bild/{cl[0]["id"]}?w=640&code={v.CFG["code"]}').read()
+        data = urllib.request.urlopen(f'{base}/bild/{cl[0]["id"]}?w=640&code={v.CFG["code"]}', timeout=20).read()
         px = Image.open(io.BytesIO(data)).convert('RGB').resize((8, 6)).getpixel((1, 5)); print('Verdeckt, Farbe:', px)
         ergebnis['verdeckt_ok'] = px[0] > 120 and px[1] < 100
         ergebnis['ok'] = True
