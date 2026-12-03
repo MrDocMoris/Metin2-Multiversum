@@ -1,7 +1,7 @@
 {
-  "build": 8,
-  "version": "1.8",
-  "size": 5965951,
-  "apk": "https://github.com/MrDocMoris/Metin2-Multiversum/releases/download/v1.8/Metin2-Multiversum.apk",
-  "notes": "Quests: nur echte Quests, Bibliothek beim Start laden, Wartungsanzeige korrigiert"
+  "build": 9,
+  "version": "1.9",
+  "size": 5970688,
+  "apk": "https://github.com/MrDocMoris/Metin2-Multiversum/releases/download/v1.9/Metin2-Multiversum.apk",
+  "notes": "📺 Clients: Metin2-Fenster live in der App ansehen + PC-Programm Metin2-Viewer"
 }
