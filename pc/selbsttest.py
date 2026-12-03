@@ -30,6 +30,20 @@ def test():
         px = img.convert('RGB').resize((8, 6)).getpixel((1, 5)); print('Farbe unten links:', px)
         assert img.format == 'JPEG' and img.width == 640, 'Bild falsch'
         assert px[0] > 120 and px[1] < 100, 'Bild ist nicht das Testfenster (rot erwartet)'
+        # Zugang von unterwegs (über Cloudflare): nur mit langem Schlüssel
+        fz = json.load(urllib.request.urlopen(base + '/fernzugang?code=' + v.CFG['code']))
+        assert fz['schluessel'] == v.CFG['schluessel']
+        def req(path, hdr):
+            r = urllib.request.Request(base + path, headers=hdr)
+            try: return urllib.request.urlopen(r).status
+            except urllib.error.HTTPError as e: return e.code
+        assert req('/clients?code=' + v.CFG['code'], {'Cf-Ray': 'x', 'Cf-Connecting-Ip': '1.2.3.4'}) == 403, 'Code darf von unterwegs nicht reichen'
+        assert req('/clients?key=' + v.CFG['schluessel'], {'Cf-Ray': 'x', 'Cf-Connecting-Ip': '1.2.3.4'}) == 200
+        assert req('/fernzugang?key=' + v.CFG['schluessel'], {'Cf-Ray': 'x', 'Cf-Connecting-Ip': '1.2.3.4'}) == 403
+        codes = [req('/clients?key=falsch', {'Cf-Ray': 'x', 'Cf-Connecting-Ip': '5.6.7.8'}) for _ in range(9)]
+        assert codes[-1] == 429, codes
+        assert req('/clients?key=' + v.CFG['schluessel'], {'Cf-Ray': 'x', 'Cf-Connecting-Ip': '5.6.7.8'}) == 429
+        print('Fernzugang: ok')
         # verdeckt: anderes Fenster drüberlegen
         top = tk.Toplevel(root); top.geometry('800x600+50+50'); top.configure(bg='#00ff00'); top.lift(); top.update(); time.sleep(1)
         v._cache.clear()

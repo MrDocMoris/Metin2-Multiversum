@@ -6,11 +6,11 @@ drückt keine Tasten und verändert nichts am Client.
 
 Läuft auf Windows 10/11. Die App verbindet sich im WLAN mit Adresse + Code.
 """
-import io, json, os, random, socket, sys, threading, time, traceback
+import io, json, os, random, secrets, socket, sys, threading, time, traceback
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
-VERSION = '1.0'
+VERSION = '1.1'
 PORT = 8765
 APPDIR = os.path.join(os.environ.get('APPDATA', os.path.expanduser('~')), 'Metin2-Viewer')
 CFG_FILE = os.path.join(APPDIR, 'einstellungen.json')
@@ -38,6 +38,7 @@ def load_cfg():
     except Exception:
         c = {}
     c.setdefault('code', f'{random.randint(0, 999999):06d}')
+    c.setdefault('schluessel', secrets.token_urlsafe(24))  # langer Schlüssel für den Zugriff von unterwegs
     c.setdefault('port', PORT)
     c.setdefault('quality', 65)
     c.setdefault('maxwidth', 1280)
@@ -153,10 +154,10 @@ _cache = {}  # hwnd -> (zeit, jpeg)
 _lock = threading.Lock()
 
 
-def frame(hwnd, width=None):
+def frame(hwnd, width=None, qual=None):
     now = time.time()
     with _lock:
-        c = _cache.get((hwnd, width))
+        c = _cache.get((hwnd, width, qual))
         if c and now - c[0] < 0.15:
             return c[1]
     if not win32gui.IsWindow(hwnd):
@@ -185,15 +186,22 @@ def frame(hwnd, width=None):
     if img.width > mw:
         img = img.resize((mw, round(img.height * mw / img.width)), Image.BILINEAR)
     buf = io.BytesIO()
-    img.save(buf, 'JPEG', quality=CFG['quality'] if (width or 9999) > 500 else 55, optimize=False)
+    qq = max(25, min(90, qual)) if qual else (CFG['quality'] if (width or 9999) > 500 else 55)
+    img.save(buf, 'JPEG', quality=qq, optimize=False)
     data = buf.getvalue()
     with _lock:
-        _cache[(hwnd, width)] = (now, data)
+        _cache[(hwnd, width, qual)] = (now, data)
     return data
 
 
 # ---------------- Webserver für die App ----------------
-STATS = {'requests': 0, 'last': 0, 'clients': 0}
+STATS = {'requests': 0, 'last': 0, 'clients': 0, 'remote': 0}
+FAILS = {}  # IP -> [Zeitpunkte falscher Versuche]
+
+
+def save_cfg():
+    with open(CFG_FILE, 'w', encoding='utf-8') as f:
+        json.dump(CFG, f, indent=1)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -204,7 +212,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _cors(self):
         self.send_header('Access-Control-Allow-Origin', '*')
-        self.send_header('Access-Control-Allow-Headers', 'X-Code')
+        self.send_header('Access-Control-Allow-Headers', 'X-Code, X-Key')
         self.send_header('Cache-Control', 'no-store')
 
     def do_OPTIONS(self):
@@ -226,14 +234,31 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         q = parse_qs(u.query)
         code = self.headers.get('X-Code') or (q.get('code') or [''])[0]
+        key = self.headers.get('X-Key') or (q.get('key') or [''])[0]
+        # Über Cloudflare (von unterwegs)? Dann setzt Cloudflare diese Kopfzeilen.
+        remote = bool(self.headers.get('Cf-Connecting-Ip') or self.headers.get('Cf-Ray'))
+        ip = self.headers.get('Cf-Connecting-Ip') or self.client_address[0]
         if u.path == '/hallo':
-            return self._send(200, {'app': 'Metin2-Viewer', 'version': VERSION, 'name': socket.gethostname()})
-        if code != CFG['code']:
+            return self._send(200, {'app': 'Metin2-Viewer', 'version': VERSION, 'name': socket.gethostname(), 'remote': remote})
+        now = time.time()
+        fails = [t for t in FAILS.get(ip, []) if now - t < 900]
+        FAILS[ip] = fails
+        if len(fails) >= 8:
+            return self._send(429, {'fehler': 'Zu viele falsche Versuche – 15 Minuten gesperrt'})
+        ok = key == CFG['schluessel'] or (not remote and code == CFG['code'])
+        if not ok:
+            fails.append(now)
             time.sleep(0.5)  # Raten erschweren
-            return self._send(403, {'fehler': 'Falscher Code'})
+            return self._send(403, {'fehler': 'Falscher Schlüssel' if remote else 'Falscher Code'})
         STATS['requests'] += 1
-        STATS['last'] = time.time()
+        STATS['last'] = now
+        if remote:
+            STATS['remote'] = now
         try:
+            if u.path == '/fernzugang':  # nur im Heimnetz: Schlüssel für unterwegs an die App geben
+                if remote:
+                    return self._send(403, {'fehler': 'Nur im Heimnetz'})
+                return self._send(200, {'schluessel': CFG['schluessel'], 'port': CFG['port']})
             if u.path == '/clients':
                 cl = find_clients()
                 STATS['clients'] = len(cl)
@@ -243,7 +268,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not any(c['id'] == hwnd for c in find_clients()):
                     return self._send(404, {'fehler': 'Client nicht gefunden'})
                 w = int((q.get('w') or ['0'])[0]) or None
-                data = frame(hwnd, w)
+                qual = int((q.get('q') or ['0'])[0]) or None
+                data = frame(hwnd, w, qual)
                 if not data:
                     return self._send(404, {'fehler': 'Kein Bild'})
                 return self._send(200, data, 'image/jpeg')
@@ -281,11 +307,18 @@ def run_gui():
 
     def neuer_code():
         CFG['code'] = f'{random.randint(0, 999999):06d}'
-        with open(CFG_FILE, 'w', encoding='utf-8') as f:
-            json.dump(CFG, f, indent=1)
+        save_cfg()
         root.destroy()
         run_gui()
-    tk.Button(root, text='Neuen Code erzeugen', command=neuer_code, bg='#2c1e13', fg=txt, relief='flat', activebackground='#3c2a1a').pack(pady=(10, 4))
+
+    def neuer_schluessel():
+        CFG['schluessel'] = secrets.token_urlsafe(24)
+        save_cfg()
+        status.config(text='🔑 Neuer Schlüssel – in der App einmal im WLAN neu verbinden')
+    btns = tk.Frame(root, bg='#140d08')
+    btns.pack(pady=(10, 4))
+    tk.Button(btns, text='Neuen Code erzeugen', command=neuer_code, bg='#2c1e13', fg=txt, relief='flat', activebackground='#3c2a1a').pack(side='left', padx=4)
+    tk.Button(btns, text='Zugang von unterwegs sperren', command=neuer_schluessel, bg='#2c1e13', fg=txt, relief='flat', activebackground='#3c2a1a').pack(side='left', padx=4)
     tk.Label(root, text='Nur Zuschauen – das Programm nimmt nur das Bild der Metin2-Fenster auf.\nFenster schließen beendet den Viewer.', font=('Segoe UI', 9), fg=mute, bg='#140d08').pack(padx=24, pady=(4, 16))
 
     def tick():
@@ -293,7 +326,7 @@ def run_gui():
             cl = find_clients()
             seen = time.time() - STATS['last'] < 10
             status.config(text=f'🎮 {len(cl)} Metin2-Client{"s" if len(cl) != 1 else ""} gefunden' + ('' if not cl else ': ' + ', '.join(f'#{c["nr"]}' + (' (minimiert)' if c['min'] else '') for c in cl)) +
-                          ('\n📱 App schaut gerade zu' if seen else '\n📱 Warte auf die App …'))
+                          ('\n📱 App schaut gerade zu' + (' (von unterwegs)' if time.time() - STATS['remote'] < 10 else ' (im WLAN)') if seen else '\n📱 Warte auf die App …'))
         except Exception as e:
             status.config(text='Fehler: ' + str(e))
         root.after(2000, tick)

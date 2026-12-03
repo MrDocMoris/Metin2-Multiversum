@@ -12,7 +12,7 @@ Dein Metin2-Begleiter für den Server Ruby – im gleichen Stil und mit dem glei
 - **Wiki-Bibliothek**: die Themen-Seiten des Wikis (Drachensteinalchemie, Systeme, Klassen, Ausrüstung, Quests, Truhen, Maps …) zum Lesen in der App, mit Suche, Favoriten, „Neu im Wiki“ und Offline-Speicher
 - **Werkzeuge**: Tages-Checkliste (setzt sich morgens zurück), Biologen-Begleiter mit Erinnerung nach der Wartezeit, Boss-Respawn-Timer, Fertigkeits-Planer (Bücher/Seelensteine mit Lese-Erinnerung), Laufzeiten für Pets, Reittiere, Kostüme und Premium-Buffs (z. B. Handschuh des Diebes, Autojagd) mit Ablauf-Erinnerung, Mondlicht-Abend mit Checkliste
 - **Weitere Werkzeuge**: Buff-Timer (Tränke & Elixiere, auf Wunsch wiederholend), Dungeon-Abklingzeiten, tägliche Belohnungen, Quest-Liste mit Wiki-Anleitung, Kräuter-Vorrat, Talismane & Drachensteine mit Zielen
-- **📺 Clients**: deine Metin2-Fenster vom PC live in der App ansehen (nur Zuschauen) – dafür läuft auf dem PC der kleine **Metin2-Viewer** (`pc/`, fertige EXE unter Releases)
+- **📺 Clients**: deine Metin2-Fenster vom PC live in der App ansehen (nur Zuschauen) – dafür läuft auf dem PC der kleine **Metin2-Viewer** (`pc/`, fertige EXE unter Releases); zu Hause direkt im WLAN, unterwegs über den Cloudflare-Tunnel des Pi (eigene Subdomain → PC:8765, geschützt mit langem Schlüssel und Sperre nach Fehlversuchen)
 - **Zwei Designs**: „Multiversum“ (Sterne & Neon) und „Metin2“ (Stein, Gold & Rot), umschaltbar in den Einstellungen
 - **Kalender** als Monatsansicht (eigene Termine, große Events, Zusatz-Events, markierte Drops, Wartung)
 - **Maps** aus dem Wiki: alle Monster und Metins je Map nach Level, was dort droppt, eigene Notizen

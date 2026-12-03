@@ -2120,17 +2120,41 @@ function toolReminders2(now){
 const VIEWER_INFO = 'https://raw.githubusercontent.com/MrDocMoris/Metin2-Multiversum/main/app/viewer.json';
 const CL = {pcs:store('m2_pcs') || [], names:store('m2_clnames') || {}, fps:store('m2_clfps') || 2, timer:null, live:null};
 const pcBase = pc => 'http://' + String(pc.addr).trim().replace(/^https?:\/\//, '').replace(/\/+$/, '') + (/:\d+$/.test(String(pc.addr).trim()) ? '' : ':8765');
-async function pcGet(pc, path, ms = 6000){
+const pcRemote = pc => pc.remote ? (/^https?:\/\//.test(pc.remote) ? pc.remote : 'https://' + pc.remote).replace(/\/+$/, '') : '';
+const netErr = e => e.name === 'AbortError' ? 'PC antwortet nicht' : /Failed to fetch|NetworkError|Load failed/i.test(e.message) ? 'nicht erreichbar' : e.message;
+async function pcFetch(url, ms){
   const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), ms);
-  try{
-    const r = await fetch(pcBase(pc) + path + (path.includes('?') ? '&' : '?') + 'code=' + encodeURIComponent(pc.code), {signal:ctl.signal, cache:'no-store'});
-    if(r.status === 403) throw new Error('Falscher Code');
-    if(!r.ok) throw new Error('Fehler ' + r.status);
-    return path.startsWith('/bild/') ? r.blob() : r.json();
-  }catch(e){ throw new Error(e.name === 'AbortError' ? 'PC antwortet nicht' : /Failed to fetch|NetworkError|Load failed/i.test(e.message) ? 'PC nicht erreichbar – läuft der Metin2-Viewer und bist du im selben WLAN?' : e.message); }
+  try{ return await fetch(url, {signal:ctl.signal, cache:'no-store'}); }
   finally{ clearTimeout(to); }
 }
+// Erst im WLAN versuchen, sonst über Cloudflare (von unterwegs). Der zuletzt funktionierende Weg wird bevorzugt.
+async function pcGet(pc, path, ms = 6000){
+  const sep = path.includes('?') ? '&' : '?';
+  const routes = [];
+  const lan = {kind:'lan', url:pcBase(pc) + path + sep + 'code=' + encodeURIComponent(pc.code)};
+  const rem = pcRemote(pc) && pc.key ? {kind:'remote', url:pcRemote(pc) + path + sep + 'key=' + encodeURIComponent(pc.key) + (path.startsWith('/bild/') && !/[?&]q=/.test(path) ? '&q=' + (CL.remoteQ || 45) : '')} : null;
+  const fresh = pc._route && Date.now() - pc._routeAt < 60000;
+  if(fresh && pc._route === 'remote' && rem) routes.push(rem, lan); else { routes.push(lan); if(rem) routes.push(rem); }
+  let lastErr = null;
+  for(const r of routes){
+    try{
+      const res = await pcFetch(r.url, r.kind === 'lan' && rem && !(fresh && pc._route === 'lan') ? 2500 : ms);
+      if(res.status === 403){ const j = await res.json().catch(() => ({})); throw Object.assign(new Error(j.fehler || 'Falscher Code'), {auth:true}); }
+      if(res.status === 429) throw Object.assign(new Error('Zu viele falsche Versuche – 15 Minuten gesperrt'), {auth:true});
+      if(!res.ok) throw new Error('Fehler ' + res.status);
+      pc._route = r.kind; pc._routeAt = Date.now();
+      return path.startsWith('/bild/') ? res.blob() : res.json();
+    }catch(e){ lastErr = e; if(e.auth) throw e; }
+  }
+  if(!rem) throw new Error(netErr(lastErr) === 'nicht erreichbar' ? 'PC nicht erreichbar – läuft der Metin2-Viewer und bist du im selben WLAN? Für unterwegs: Zugang über Cloudflare einrichten (✎).' : netErr(lastErr));
+  throw new Error('PC weder im WLAN noch über Cloudflare erreichbar – läuft der PC mit dem Metin2-Viewer?');
+}
+const routeLabel = pc => pc._route === 'remote' ? '🌍 unterwegs' : pc._route === 'lan' ? '🏠 WLAN' : '';
 const clName = (pc, c) => CL.names[pc.id + ':' + c.nr] || `Client ${c.nr}`;
+async function fetchKey(pc){
+  try{ const r = await pcFetch(pcBase(pc) + '/fernzugang?code=' + encodeURIComponent(pc.code), 4000); if(!r.ok) return; const j = await r.json();
+    if(j.schluessel && j.schluessel !== pc.key){ pc.key = j.schluessel; const i = CL.pcs.findIndex(p => p.id === pc.id); if(i >= 0){ CL.pcs[i].key = pc.key; store('m2_pcs', CL.pcs.map(({_route, _routeAt, ...x}) => x)); } } }catch(e){}
+}
 function stopClients(){ clearTimeout(CL.timer); CL.timer = null; CL.live = null; }
 function clientsCard(){ return ''; }
 
@@ -2143,7 +2167,7 @@ function openClients(fromHist){
       <div class="btns"><button class="btn" id="cl-dl">⬇️ Download-Link für den PC</button></div></div>`}
     <div id="cl-list"></div>
     <div class="btns"><button class="btn pri" id="cl-add">＋ PC verbinden</button></div>
-    <p class="muted" style="font-size:12px;margin-top:10px">Nur Zuschauen: Der Viewer nimmt nur das Bild der Metin2-Fenster auf (wie OBS beim Streamen) – kein Eingriff ins Spiel. Funktioniert im Heim-WLAN.</p>`});
+    <p class="muted" style="font-size:12px;margin-top:10px">Nur Zuschauen: Der Viewer nimmt nur das Bild der Metin2-Fenster auf (wie OBS beim Streamen) – kein Eingriff ins Spiel. Zu Hause direkt über WLAN, unterwegs über deinen Cloudflare-Tunnel (beim PC auf ✎).</p>`});
   $('#cl-add').onclick = () => pcSheet();
   if($('#cl-dl')) $('#cl-dl').onclick = viewerDownload;
   refreshClientList();
@@ -2166,7 +2190,8 @@ async function refreshClientList(){
     try{
       const d = await pcGet(pc, '/clients');
       if(d.name && pc.name !== d.name){ pc.name = d.name; store('m2_pcs', CL.pcs); }
-      return `<h3 style="display:flex;align-items:center;gap:6px">🖥️ ${esc(pc.name || pc.addr)} <button class="chip" data-pced="${pc.id}" style="margin-left:auto">✎</button></h3>` + (d.clients.length ? `<div class="clgrid">${d.clients.map(c => `<button class="clcell" data-pc="${pc.id}" data-cid="${c.id}" data-nr="${c.nr}"><img data-thumb="${pc.id}|${c.id}" alt=""><span class="cln">${esc(clName(pc, c))}${c.min ? ' · minimiert' : ''}</span></button>`).join('')}</div>` : '<div class="empty">Kein Metin2-Client geöffnet.</div>');
+      if(pc._route === 'lan') fetchKey(pc);
+      return `<h3 style="display:flex;align-items:center;gap:6px">🖥️ ${esc(pc.name || pc.addr)} <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">${routeLabel(pc)}</span><button class="chip" data-pced="${pc.id}" style="margin-left:auto">✎</button></h3>` + (d.clients.length ? `<div class="clgrid">${d.clients.map(c => `<button class="clcell" data-pc="${pc.id}" data-cid="${c.id}" data-nr="${c.nr}"><img data-thumb="${pc.id}|${c.id}" alt=""><span class="cln">${esc(clName(pc, c))}${c.min ? ' · minimiert' : ''}</span></button>`).join('')}</div>` : '<div class="empty">Kein Metin2-Client geöffnet.</div>');
     }catch(e){ return `<h3 style="display:flex;align-items:center;gap:6px">🖥️ ${esc(pc.name || pc.addr)} <button class="chip" data-pced="${pc.id}" style="margin-left:auto">✎</button></h3><div class="hint bad">⚠️ <span>${esc(e.message)}</span></div>`; }
   }));
   if(!$('#cl-list')) return;
@@ -2201,10 +2226,11 @@ function openLive(pcId, cid, nr, fromHist){
     const t0 = Date.now();
     try{
       const w = Math.min(1280, Math.round((document.fullscreenElement ? screen.width : img.clientWidth || 390) * (window.devicePixelRatio || 1)));
-      const bl = await pcGet(pc, `/bild/${cid}?w=${w}`, 8000);
+      const remote = pc._route === 'remote';
+      const bl = await pcGet(pc, `/bild/${cid}?w=${remote ? Math.min(w, CL.remoteW || 960) : w}`, 8000);
       const u = URL.createObjectURL(bl), old = img.src; img.src = u; if(old.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(old), 1000);
       n++; bad = 0;
-      if(Date.now() - last > 2000){ info.textContent = `🟢 live · ${(n * 1000 / (Date.now() - last)).toFixed(1)} Bilder/s · ${Math.round(bl.size / 1024)} KB`; last = Date.now(); n = 0; }
+      if(Date.now() - last > 2000){ info.textContent = `🟢 live ${routeLabel(pc)} · ${(n * 1000 / (Date.now() - last)).toFixed(1)} Bilder/s · ${Math.round(bl.size / 1024)} KB`; last = Date.now(); n = 0; }
     }catch(e){ bad++; info.textContent = bad > 2 ? '⚠️ ' + e.message : 'Verbinde …'; }
     CL.timer = setTimeout(loop, Math.max(50, 1000 / CL.fps - (Date.now() - t0)));
   };
@@ -2224,20 +2250,39 @@ function pcSheet(pc){
     <p class="muted" style="margin:0 0 6px">Adresse und Code stehen im Fenster des Metin2-Viewers auf deinem PC.</p>
     <label class="f">Adresse</label><input type="text" id="pc-a" value="${esc(pc.addr)}" placeholder="z. B. 192.168.178.23:8765" inputmode="url" autocomplete="off">
     <label class="f">Code</label><input type="text" id="pc-c" value="${esc(pc.code)}" placeholder="6 Ziffern" inputmode="numeric" autocomplete="off">
+    <label class="f">🌍 Adresse für unterwegs (Cloudflare, optional)</label><input type="text" id="pc-r" value="${esc(pc.remote || '')}" placeholder="z. B. metin2pc.mrdocmoris-multiversum.de" inputmode="url" autocomplete="off">
+    <div class="muted" style="font-size:12px;margin-top:4px">${pc.key ? '🔑 Schlüssel für unterwegs ist gespeichert.' : '🔑 Der Schlüssel für unterwegs wird beim Verbinden im WLAN automatisch übernommen.'} <a href="#" id="pc-help" style="color:var(--acc)">Wie richte ich das ein?</a></div>
     <div class="muted" id="pc-st" style="margin-top:8px;min-height:18px"></div>
     <div class="btns"><button class="btn pri" id="pc-s">Verbinden</button>${isNew ? '' : '<button class="btn del" id="pc-x">Entfernen</button>'}</div>`);
   $('#pc-s').onclick = async () => {
-    const t = {id:pc.id, addr:$('#pc-a').value.trim(), code:$('#pc-c').value.trim(), name:pc.name};
+    const t = {id:pc.id, addr:$('#pc-a').value.trim(), code:$('#pc-c').value.trim(), name:pc.name, remote:$('#pc-r').value.trim(), key:pc.key || ''};
     if(!t.addr || !t.code){ toast('Bitte Adresse und Code eintragen'); return; }
     $('#pc-st').textContent = 'Verbinde …';
     try{
       const d = await pcGet(t, '/clients');
       t.name = d.name || t.name;
+      if(t._route === 'lan'){ await fetchKey(t); }
+      delete t._route; delete t._routeAt;
       const i = CL.pcs.findIndex(p => p.id === t.id); if(i >= 0) CL.pcs[i] = t; else CL.pcs.push(t);
       store('m2_pcs', CL.pcs); closeSheet(); toast(`🟢 Verbunden mit ${t.name || t.addr} – ${d.clients.length} Client${d.clients.length === 1 ? '' : 's'}`); openClients(true);
     }catch(e){ $('#pc-st').innerHTML = '⚠️ ' + esc(e.message); }
   };
+  $('#pc-help').onclick = e => { e.preventDefault(); remoteHelp(); };
   if(!isNew) $('#pc-x').onclick = () => { if(!confirmTwice('#pc-x')) return; CL.pcs = CL.pcs.filter(p => p.id !== pc.id); store('m2_pcs', CL.pcs); closeSheet(); openClients(true); };
+}
+
+function remoteHelp(){
+  openSheet(`<h2>🌍 Clients von unterwegs ansehen</h2>
+    <p class="muted" style="margin:0 0 8px">Dein Pi leitet über den Cloudflare-Tunnel eine eigene Adresse an den PC weiter. Auf dem PC muss dafür nichts installiert werden.</p>
+    <ol style="padding-left:20px;line-height:1.6;font-size:14px;margin:0">
+      <li><b>Feste IP für den PC:</b> In der FRITZ!Box (oder deinem Router) beim PC „Diesem Netzwerkgerät immer die gleiche IPv4-Adresse zuweisen“ anhaken.</li>
+      <li><b>Cloudflare:</b> dash.cloudflare.com → <b>Zero Trust</b> → Networks → <b>Tunnels</b> → dein Tunnel (der vom Pi) → <b>Public Hostname</b> → <b>Add</b>:<br>
+        Subdomain <code>metin2pc</code> · Domain <code>mrdocmoris-multiversum.de</code><br>Service: <b>HTTP</b> · URL: <code>IP-des-PCs:8765</code></li>
+      <li>In der App beim PC <b>✎</b> → Adresse für unterwegs: <code>metin2pc.mrdocmoris-multiversum.de</code> → einmal <b>im WLAN</b> verbinden (dabei wird der Schlüssel übertragen).</li>
+    </ol>
+    <div class="hint" style="margin-top:10px">🔒 <span>Von unterwegs reicht der 6-stellige Code nicht: Der Viewer verlangt einen langen, geheimen Schlüssel, und nach 8 falschen Versuchen sperrt er für 15 Minuten. Mit „Zugang von unterwegs sperren“ im Viewer machst du alte Schlüssel ungültig.</span></div>
+    <p class="muted" style="font-size:12px;margin-top:8px">Läuft dein Tunnel über eine Datei auf dem Pi statt übers Dashboard, kommt in die <code>config.yml</code> unter <code>ingress</code>: <code>- hostname: metin2pc.mrdocmoris-multiversum.de</code> / <code>service: http://IP-des-PCs:8765</code> (vor der letzten Zeile), danach <code>sudo systemctl restart cloudflared</code>.</p>
+    <p class="muted" style="font-size:12px">Unterwegs schickt die App kleinere Bilder (spart mobile Daten): etwa 30–60 KB pro Bild, bei 1 Bild/s also rund 2–3 MB pro Minute.</p>`);
 }
 
 /* ================= Sync über den eigenen Server (PocketBase, wie bei TCG Multiversum) ================= */
