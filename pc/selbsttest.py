@@ -1,0 +1,50 @@
+"""Selbsttest für den Build auf Windows: öffnet ein Fenster namens „METIN2 Testfenster“,
+startet den Viewer-Server und prüft, ob das Fenster gefunden und als Bild geliefert wird."""
+import json, threading, time, tkinter as tk, urllib.request, sys, io
+sys.argv.append('--ohne-fenster')
+import metin2_viewer as v
+from PIL import Image
+
+root = tk.Tk(); root.title('METIN2 Testfenster'); root.geometry('800x600+50+50')
+c = tk.Canvas(root, width=800, height=600, bg='#c03020'); c.pack()
+c.create_rectangle(100, 100, 400, 300, fill='#f2c75c'); c.create_text(400, 450, text='Metin2 Test', fill='white', font=('Arial', 40))
+ergebnis = {}
+
+def test():
+    try:
+        time.sleep(2)
+        threading.Thread(target=v.run_server, daemon=True).start()
+        time.sleep(1)
+        base = f'http://127.0.0.1:{v.CFG["port"]}'
+        h = json.load(urllib.request.urlopen(base + '/hallo'))
+        assert h['app'] == 'Metin2-Viewer', h
+        try:
+            urllib.request.urlopen(base + '/clients?code=falsch'); raise SystemExit('Falscher Code wurde akzeptiert!')
+        except urllib.error.HTTPError as e:
+            assert e.code == 403
+        cl = json.load(urllib.request.urlopen(base + '/clients?code=' + v.CFG['code']))['clients']
+        print('Clients:', cl)
+        assert cl, 'Testfenster nicht gefunden'
+        data = urllib.request.urlopen(f'{base}/bild/{cl[0]["id"]}?w=640&code={v.CFG["code"]}').read()
+        img = Image.open(io.BytesIO(data)); print('Bild:', img.size, img.format)
+        px = img.convert('RGB').resize((8, 6)).getpixel((1, 5)); print('Farbe unten links:', px)
+        assert img.format == 'JPEG' and img.width == 640, 'Bild falsch'
+        assert px[0] > 120 and px[1] < 100, 'Bild ist nicht das Testfenster (rot erwartet)'
+        # verdeckt: anderes Fenster drüberlegen
+        top = tk.Toplevel(root); top.geometry('800x600+50+50'); top.configure(bg='#00ff00'); top.lift(); top.update(); time.sleep(1)
+        v._cache.clear()
+        data = urllib.request.urlopen(f'{base}/bild/{cl[0]["id"]}?w=640&code={v.CFG["code"]}').read()
+        px = Image.open(io.BytesIO(data)).convert('RGB').resize((8, 6)).getpixel((1, 5)); print('Verdeckt, Farbe:', px)
+        ergebnis['verdeckt_ok'] = px[0] > 120 and px[1] < 100
+        ergebnis['ok'] = True
+    except BaseException as e:
+        import traceback; traceback.print_exc(); ergebnis['fehler'] = str(e)
+    finally:
+        root.after(0, root.destroy)
+
+threading.Thread(target=test, daemon=True).start()
+root.mainloop()
+print('Ergebnis:', ergebnis)
+if not ergebnis.get('ok'):
+    sys.exit(1)
+print('Verdeckte Fenster:', 'werden aufgenommen' if ergebnis.get('verdeckt_ok') else 'nur sichtbar (Notlösung Bildschirmfoto)')

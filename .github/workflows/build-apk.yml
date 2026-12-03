@@ -60,7 +60,7 @@ jobs:
           cp node_modules/@capacitor/core/dist/capacitor.js www/capacitor.js
           cp ../assets/icon.svg www/icon.svg
           if [ -f ../daten/wiki.json ]; then cp ../daten/wiki.json www/wiki.json; fi
-          echo '{"appId":"de.mrdocmoris.metin2","appName":"Metin2-Multiversum","webDir":"www"}' > capacitor.config.json
+          echo '{"appId":"de.mrdocmoris.metin2","appName":"Metin2-Multiversum","webDir":"www","server":{"cleartext":true},"android":{"allowMixedContent":true}}' > capacitor.config.json
           npx cap add android
           # Berechtigungen: Erinnerungen (genaue Uhrzeit) und Sicherung in "Dokumente" (ältere Android-Versionen)
           M=android/app/src/main/AndroidManifest.xml

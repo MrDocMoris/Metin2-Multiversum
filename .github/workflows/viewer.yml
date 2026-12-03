@@ -1,0 +1,47 @@
+name: Metin2-Viewer (PC-Programm) bauen
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - pc/**
+      - .github/workflows/viewer.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pywin32 pillow pyinstaller
+      - name: Selbsttest (Testfenster finden und aufnehmen)
+        working-directory: pc
+        run: python selbsttest.py
+      - name: Programm-Symbol erzeugen
+        working-directory: pc
+        run: |
+          python -c "from PIL import Image, ImageDraw; im=Image.new('RGBA',(256,256),(17,11,7,255)); d=ImageDraw.Draw(im); d.polygon([(128,24),(214,96),(204,212),(128,240),(52,212),(42,96)],fill=(60,40,24),outline=(242,199,92),width=8); d.rectangle([92,122,164,132],fill=(242,199,92)); d.rectangle([123,100,133,200],fill=(242,199,92)); im.save('viewer.ico',sizes=[(256,256),(64,64),(32,32),(16,16)])"
+      - name: EXE bauen
+        working-directory: pc
+        run: pyinstaller --onefile --noconsole --name Metin2-Viewer --icon viewer.ico --hidden-import win32timezone metin2_viewer.py
+      - name: Als Release veröffentlichen
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="viewer-v${{ github.run_number }}"
+          gh release create "$TAG" pc/dist/Metin2-Viewer.exe --title "Metin2-Viewer 1.${{ github.run_number }}" --notes "PC-Programm zum Anschauen deiner Metin2-Clients in der App. Herunterladen, starten, bei der Windows-Firewall „Private Netzwerke“ erlauben – dann in der App Adresse und Code eintragen." --latest=false
+          URL="https://github.com/${{ github.repository }}/releases/download/$TAG/Metin2-Viewer.exe"
+          mkdir -p app
+          printf '{"version":"1.%s","exe":"%s"}\n' "${{ github.run_number }}" "$URL" > app/viewer.json
+          git config user.name "github-actions"; git config user.email "github-actions@users.noreply.github.com"
+          git add app/viewer.json
+          git commit -m "Metin2-Viewer 1.${{ github.run_number }}" || exit 0
+          git pull --rebase origin main
+          git push

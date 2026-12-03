@@ -292,6 +292,16 @@ textarea{min-height:64px;resize:vertical}
 .tcell b{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tcell small{font-size:11.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sess.moon{border-color:rgba(200,220,255,.5);background:linear-gradient(150deg,rgba(160,190,255,.16),rgba(167,139,255,.14))}
+.clgrid{display:grid;grid-template-columns:1fr;gap:10px}
+.clcell{position:relative;display:block;width:100%;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#000;padding:0}
+.clcell img{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:#000}
+.clcell .cln{position:absolute;left:8px;bottom:8px;background:rgba(0,0,0,.65);padding:4px 9px;border-radius:8px;font-size:13px;font-weight:700}
+.lvwrap{position:relative;background:#000;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+.lvwrap img{display:block;width:100%;min-height:200px;object-fit:contain;touch-action:pinch-zoom}
+.lvwrap .lvinfo{position:absolute;left:8px;top:8px;background:rgba(0,0,0,.6);padding:3px 8px;border-radius:8px;font-size:11px}
+.lvwrap:fullscreen{border-radius:0;border:0;display:flex;align-items:center;justify-content:center}
+.lvwrap:fullscreen img{width:100vw;height:100vh;object-fit:contain}
+body.m2 .clcell,body.m2 .lvwrap{border:2px solid #8a6430;box-shadow:inset 0 0 0 1px rgba(0,0,0,.6),0 2px 10px rgba(0,0,0,.5)}
 
 /* ===== Design „Metin2“: dunkler Stein, Gold-Rahmen, Rot ===== */
 body.m2{
@@ -1049,6 +1059,8 @@ function subPage(html){
   $('#sub-back').onclick = goBack;
 }
 function goBack(){
+  if(typeof stopClients === 'function') stopClients();
+  if(document.fullscreenElement) try{ document.exitFullscreen(); }catch(e){}
   S.hist.pop();
   const prev = S.hist[S.hist.length - 1];
   if(prev) prev(true); else showView(S.subBack || 'home');
@@ -1130,7 +1142,7 @@ function renderHome(){
 
 /* ================= Navigation ================= */
 function showView(v, keepSub){
-  if(!keepSub) S.hist = [];
+  if(!keepSub){ S.hist = []; if(typeof stopClients === 'function') stopClients(); }
   S.view = v;
   $$('.view').forEach(x => x.classList.toggle('on', x.id === 'v-' + v));
   $$('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v || (v === 'sub' && b.dataset.v === S.subBack)));
@@ -1740,16 +1752,17 @@ function toolStatus(k){
     herbs:() => T.herbs.length ? `${T.herbs.reduce((s, h) => s + (h.qty || 0), 0)} im Vorrat` : 'Vorrat',
     gear:() => T.gear.length ? `${T.gear.length} Einträge` : 'Stufen & Ziele',
     cal:() => 'Monatsansicht', maps:() => 'aus dem Wiki',
+    clients:() => CL.pcs.length ? `${CL.pcs.length} PC · live ansehen` : 'PC-Fenster live ansehen',
   };
   try{ return st[k](); }catch(e){ return ''; }
 }
-const TOOL_LIST = [['check', '✅', 'Checkliste'], ['bio', '🧪', 'Biologe'], ['buffs', '⚗️', 'Buff-Timer'], ['dungeons', '🏰', 'Dungeons'], ['boss', '👹', 'Boss-Timer'], ['skills', '📘', 'Fertigkeiten'], ['pets', '⏳', 'Laufzeiten'], ['daily', '🎁', 'Täglich'], ['quests', '📜', 'Quests'], ['gear', '🔮', 'Talisman & Steine'], ['herbs', '🌿', 'Kräuter'], ['cal', '🗓️', 'Kalender'], ['maps', '🗺️', 'Maps']];
+const TOOL_LIST = [['clients', '📺', 'Clients'], ['check', '✅', 'Checkliste'], ['bio', '🧪', 'Biologe'], ['buffs', '⚗️', 'Buff-Timer'], ['dungeons', '🏰', 'Dungeons'], ['boss', '👹', 'Boss-Timer'], ['skills', '📘', 'Fertigkeiten'], ['pets', '⏳', 'Laufzeiten'], ['daily', '🎁', 'Täglich'], ['quests', '📜', 'Quests'], ['gear', '🔮', 'Talisman & Steine'], ['herbs', '🌿', 'Kräuter'], ['cal', '🗓️', 'Kalender'], ['maps', '🗺️', 'Maps']];
 function toolsBlock(){
   return `<h3>🧰 Werkzeuge</h3><div class="tgrid">${TOOL_LIST.map(([k, ic, t]) => { const s = toolStatus(k); const hot = /🟢|⛔/.test(s);
     return `<button class="tcell${hot ? ' hot' : ''}" data-tool="${k}"><span class="tic">${ic}</span><span class="ttx"><b>${t}</b><small>${esc(s)}</small></span></button>`; }).join('')}</div>`;
 }
 function wireTools(root){
-  $$(root + ' [data-tool]').forEach(b => b.onclick = () => ({check:openCheck, bio:openBio, boss:openBoss, pets:openPets, skills:openSkills, cal:openCal, buffs:openBuffs, dungeons:openDungeons, daily:openDaily, quests:openQuests, herbs:openHerbs, gear:openGear, maps:() => { wikiF = 'maps'; showView('wiki'); }})[b.dataset.tool]());
+  $$(root + ' [data-tool]').forEach(b => b.onclick = () => ({clients:openClients, check:openCheck, bio:openBio, boss:openBoss, pets:openPets, skills:openSkills, cal:openCal, buffs:openBuffs, dungeons:openDungeons, daily:openDaily, quests:openQuests, herbs:openHerbs, gear:openGear, maps:() => { wikiF = 'maps'; showView('wiki'); }})[b.dataset.tool]());
 }
 
 /* ---- Erinnerungen der Werkzeuge (werden in doSchedule eingeplant) ---- */
@@ -2101,6 +2114,130 @@ function toolReminders2(now){
   if(rd.on) T.dungeons.forEach(d => { const n = dgNext(d); if(n > now) add('dg' + d.id + n, n - rd.lead * 60000, `🏰 ${d.name} ${rd.lead ? 'in ' + rd.lead + ' Min wieder möglich' : 'ist wieder möglich'}`, 'Die Abklingzeit ist vorbei'); });
   T.daily.forEach(r => { for(let i = 0; i < 7; i++){ const ds = addDays(todayStr(), i); if(r.until && ds > r.until) break; if(i === 0 && dailyDone(r)) continue; add('daily' + r.id + ds, atTime(ds, r.time), `🎁 ${r.name}`, 'Heute schon abgeholt? Sonst jetzt abholen'); } });
   return L;
+}
+
+/* ================= 📺 Clients: Metin2-Fenster vom PC live anschauen (über den Metin2-Viewer) ================= */
+const VIEWER_INFO = 'https://raw.githubusercontent.com/MrDocMoris/Metin2-Multiversum/main/app/viewer.json';
+const CL = {pcs:store('m2_pcs') || [], names:store('m2_clnames') || {}, fps:store('m2_clfps') || 2, timer:null, live:null};
+const pcBase = pc => 'http://' + String(pc.addr).trim().replace(/^https?:\/\//, '').replace(/\/+$/, '') + (/:\d+$/.test(String(pc.addr).trim()) ? '' : ':8765');
+async function pcGet(pc, path, ms = 6000){
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), ms);
+  try{
+    const r = await fetch(pcBase(pc) + path + (path.includes('?') ? '&' : '?') + 'code=' + encodeURIComponent(pc.code), {signal:ctl.signal, cache:'no-store'});
+    if(r.status === 403) throw new Error('Falscher Code');
+    if(!r.ok) throw new Error('Fehler ' + r.status);
+    return path.startsWith('/bild/') ? r.blob() : r.json();
+  }catch(e){ throw new Error(e.name === 'AbortError' ? 'PC antwortet nicht' : /Failed to fetch|NetworkError|Load failed/i.test(e.message) ? 'PC nicht erreichbar – läuft der Metin2-Viewer und bist du im selben WLAN?' : e.message); }
+  finally{ clearTimeout(to); }
+}
+const clName = (pc, c) => CL.names[pc.id + ':' + c.nr] || `Client ${c.nr}`;
+function stopClients(){ clearTimeout(CL.timer); CL.timer = null; CL.live = null; }
+function clientsCard(){ return ''; }
+
+function openClients(fromHist){
+  if(!fromHist) S.hist.push(f => openClients(f));
+  stopClients();
+  subPage({head:'<div style="font-size:26px">📺</div><h1>Clients</h1>', body:`
+    ${CL.pcs.length ? '' : `<div class="sess" style="margin-bottom:12px"><div class="top"><div style="font-size:28px">🖥️</div><div style="flex:1"><b>So geht's</b><small>einmalig einrichten</small></div></div>
+      <ol style="margin:10px 0 0;padding-left:20px;line-height:1.6;font-size:14px"><li>Auf dem PC den <b>Metin2-Viewer</b> herunterladen und starten.</li><li>Bei der Windows-Firewall <b>„Private Netzwerke“ erlauben</b>.</li><li>Hier auf <b>PC verbinden</b> tippen und Adresse + Code aus dem Viewer-Fenster eintragen.</li></ol>
+      <div class="btns"><button class="btn" id="cl-dl">⬇️ Download-Link für den PC</button></div></div>`}
+    <div id="cl-list"></div>
+    <div class="btns"><button class="btn pri" id="cl-add">＋ PC verbinden</button></div>
+    <p class="muted" style="font-size:12px;margin-top:10px">Nur Zuschauen: Der Viewer nimmt nur das Bild der Metin2-Fenster auf (wie OBS beim Streamen) – kein Eingriff ins Spiel. Funktioniert im Heim-WLAN.</p>`});
+  $('#cl-add').onclick = () => pcSheet();
+  if($('#cl-dl')) $('#cl-dl').onclick = viewerDownload;
+  refreshClientList();
+}
+async function viewerDownload(){
+  let url = 'https://github.com/MrDocMoris/Metin2-Multiversum/releases';
+  try{ const r = await fetch(VIEWER_INFO + '?t=' + Date.now(), {cache:'no-store'}); if(r.ok){ const v = await r.json(); if(v.exe) url = v.exe; } }catch(e){}
+  openSheet(`<h2>⬇️ Metin2-Viewer für den PC</h2><p class="muted">Öffne diesen Link am PC (z. B. per Mail oder WhatsApp an dich selbst schicken):</p>
+    <div style="background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:13px;word-break:break-all">${esc(url)}</div>
+    <div class="btns"><button class="btn pri" id="vd-copy">Link kopieren</button><button class="btn" id="vd-share">Teilen</button></div>
+    <p class="muted" style="font-size:12px;margin-top:10px">Windows warnt evtl. „unbekannter Herausgeber“ – über „Weitere Informationen → Trotzdem ausführen“ starten. Der Viewer ist Teil deines eigenen GitHub-Repos.</p>`);
+  $('#vd-copy').onclick = async () => { try{ await navigator.clipboard.writeText(url); toast('Link kopiert'); }catch(e){ toast('Kopieren nicht möglich'); } };
+  $('#vd-share').onclick = async () => { try{ if(navigator.share) await navigator.share({title:'Metin2-Viewer', url}); else { await navigator.clipboard.writeText(url); toast('Link kopiert'); } }catch(e){} };
+}
+async function refreshClientList(){
+  const el = $('#cl-list'); if(!el) return;
+  if(!CL.pcs.length){ el.innerHTML = ''; return; }
+  if(!el.innerHTML) el.innerHTML = CL.pcs.map(pc => `<h3>🖥️ ${esc(pc.name || pc.addr)}</h3><div class="empty">Verbinde …</div>`).join('');
+  const parts = await Promise.all(CL.pcs.map(async pc => {
+    try{
+      const d = await pcGet(pc, '/clients');
+      if(d.name && pc.name !== d.name){ pc.name = d.name; store('m2_pcs', CL.pcs); }
+      return `<h3 style="display:flex;align-items:center;gap:6px">🖥️ ${esc(pc.name || pc.addr)} <button class="chip" data-pced="${pc.id}" style="margin-left:auto">✎</button></h3>` + (d.clients.length ? `<div class="clgrid">${d.clients.map(c => `<button class="clcell" data-pc="${pc.id}" data-cid="${c.id}" data-nr="${c.nr}"><img data-thumb="${pc.id}|${c.id}" alt=""><span class="cln">${esc(clName(pc, c))}${c.min ? ' · minimiert' : ''}</span></button>`).join('')}</div>` : '<div class="empty">Kein Metin2-Client geöffnet.</div>');
+    }catch(e){ return `<h3 style="display:flex;align-items:center;gap:6px">🖥️ ${esc(pc.name || pc.addr)} <button class="chip" data-pced="${pc.id}" style="margin-left:auto">✎</button></h3><div class="hint bad">⚠️ <span>${esc(e.message)}</span></div>`; }
+  }));
+  if(!$('#cl-list')) return;
+  el.innerHTML = parts.join('');
+  $$('#cl-list [data-pced]').forEach(b => b.onclick = () => pcSheet(CL.pcs.find(p => p.id === b.dataset.pced)));
+  $$('#cl-list [data-cid]').forEach(b => b.onclick = () => openLive(b.dataset.pc, +b.dataset.cid, +b.dataset.nr));
+  // Vorschaubilder alle 3 Sekunden auffrischen, solange die Seite offen ist
+  const loop = async () => {
+    if(!$('#cl-list') || S.view !== 'sub' || CL.live) return;
+    await Promise.all($$('#cl-list [data-thumb]').map(async img => {
+      const [pid, cid] = img.dataset.thumb.split('|'), pc = CL.pcs.find(p => p.id === pid);
+      try{ const bl = await pcGet(pc, `/bild/${cid}?w=480`); const u = URL.createObjectURL(bl); const old = img.src; img.src = u; if(old.startsWith('blob:')) URL.revokeObjectURL(old); }catch(e){}
+    }));
+    CL.timer = setTimeout(loop, 3000);
+  };
+  loop();
+}
+function openLive(pcId, cid, nr, fromHist){
+  if(!fromHist) S.hist.push(f => openLive(pcId, cid, nr, f));
+  const pc = CL.pcs.find(p => p.id === pcId); if(!pc) return;
+  stopClients(); CL.live = {pc, cid};
+  const c = {nr};
+  subPage({head:`<div style="font-size:26px">📺</div><h1>${esc(clName(pc, c))}</h1><button class="chip" id="lv-name">✎</button>`, body:`
+    <div class="lvwrap" id="lv-wrap"><img id="lv-img" alt=""><div class="lvinfo" id="lv-info">Verbinde …</div></div>
+    <div class="seg" id="lv-fps" style="margin-top:10px">${[[1, '1 Bild/s'], [2, '2 Bilder/s'], [5, '5 Bilder/s']].map(([v, t]) => `<button data-v="${v}" class="${CL.fps === v ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <div class="btns"><button class="btn" id="lv-full">⛶ Vollbild</button><button class="btn" id="lv-shot">📸 Bild speichern</button></div>
+    <p class="muted" style="font-size:12px">Tipp: Im Vollbild kannst du das Handy quer halten und mit zwei Fingern zoomen.</p>`});
+  let last = Date.now(), n = 0, bad = 0;
+  const img = $('#lv-img'), info = $('#lv-info');
+  const loop = async () => {
+    if(!CL.live || CL.live.cid !== cid || !$('#lv-img')) return;
+    const t0 = Date.now();
+    try{
+      const w = Math.min(1280, Math.round((document.fullscreenElement ? screen.width : img.clientWidth || 390) * (window.devicePixelRatio || 1)));
+      const bl = await pcGet(pc, `/bild/${cid}?w=${w}`, 8000);
+      const u = URL.createObjectURL(bl), old = img.src; img.src = u; if(old.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(old), 1000);
+      n++; bad = 0;
+      if(Date.now() - last > 2000){ info.textContent = `🟢 live · ${(n * 1000 / (Date.now() - last)).toFixed(1)} Bilder/s · ${Math.round(bl.size / 1024)} KB`; last = Date.now(); n = 0; }
+    }catch(e){ bad++; info.textContent = bad > 2 ? '⚠️ ' + e.message : 'Verbinde …'; }
+    CL.timer = setTimeout(loop, Math.max(50, 1000 / CL.fps - (Date.now() - t0)));
+  };
+  loop();
+  $$('#lv-fps button').forEach(b => b.onclick = () => { CL.fps = +b.dataset.v; store('m2_clfps', CL.fps); $$('#lv-fps button').forEach(x => x.classList.toggle('on', x === b)); });
+  $('#lv-full').onclick = async () => { const w = $('#lv-wrap'); try{ if(w.requestFullscreen) await w.requestFullscreen(); else if(w.webkitRequestFullscreen) w.webkitRequestFullscreen(); try{ await screen.orientation.lock('landscape'); }catch(e){} }catch(e){ toast('Vollbild nicht möglich'); } };
+  $('#lv-wrap').ondblclick = () => { if(document.fullscreenElement) document.exitFullscreen(); };
+  $('#lv-shot').onclick = async () => { try{ const r = await fetch(img.src); const bl = await r.blob(); const FS = plug('Filesystem');
+      if(FS){ const b64 = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.readAsDataURL(bl); }); await FS.writeFile({path:`Metin2-Multiversum/Bilder/client-${ymd(new Date())}-${hm(new Date()).replace(':', '')}.jpg`, data:b64, directory:'DOCUMENTS', recursive:true}); toast('📸 Gespeichert in Dokumente/Metin2-Multiversum/Bilder'); }
+      else { const a = document.createElement('a'); a.href = img.src; a.download = 'metin2-client.jpg'; a.click(); } }catch(e){ toast('Speichern fehlgeschlagen'); } };
+  $('#lv-name').onclick = () => { openSheet(`<h2>Client benennen</h2><input type="text" id="cn-n" value="${esc(clName(pc, c))}" placeholder="z. B. Schami"><div class="btns"><button class="btn pri" id="cn-s">Speichern</button></div><p class="muted" style="font-size:12px">Die Nummer richtet sich nach der Reihenfolge, in der die Clients gestartet wurden.</p>`);
+    $('#cn-s').onclick = () => { const v = $('#cn-n').value.trim(); if(v) CL.names[pc.id + ':' + nr] = v; else delete CL.names[pc.id + ':' + nr]; store('m2_clnames', CL.names); closeSheet(); $('#sub h1').textContent = clName(pc, c); }; };
+}
+function pcSheet(pc){
+  const isNew = !pc; pc = pc || {id:uid(), addr:'', code:'', name:''};
+  openSheet(`<h2>${isNew ? '🖥️ PC verbinden' : esc(pc.name || pc.addr)}</h2>
+    <p class="muted" style="margin:0 0 6px">Adresse und Code stehen im Fenster des Metin2-Viewers auf deinem PC.</p>
+    <label class="f">Adresse</label><input type="text" id="pc-a" value="${esc(pc.addr)}" placeholder="z. B. 192.168.178.23:8765" inputmode="url" autocomplete="off">
+    <label class="f">Code</label><input type="text" id="pc-c" value="${esc(pc.code)}" placeholder="6 Ziffern" inputmode="numeric" autocomplete="off">
+    <div class="muted" id="pc-st" style="margin-top:8px;min-height:18px"></div>
+    <div class="btns"><button class="btn pri" id="pc-s">Verbinden</button>${isNew ? '' : '<button class="btn del" id="pc-x">Entfernen</button>'}</div>`);
+  $('#pc-s').onclick = async () => {
+    const t = {id:pc.id, addr:$('#pc-a').value.trim(), code:$('#pc-c').value.trim(), name:pc.name};
+    if(!t.addr || !t.code){ toast('Bitte Adresse und Code eintragen'); return; }
+    $('#pc-st').textContent = 'Verbinde …';
+    try{
+      const d = await pcGet(t, '/clients');
+      t.name = d.name || t.name;
+      const i = CL.pcs.findIndex(p => p.id === t.id); if(i >= 0) CL.pcs[i] = t; else CL.pcs.push(t);
+      store('m2_pcs', CL.pcs); closeSheet(); toast(`🟢 Verbunden mit ${t.name || t.addr} – ${d.clients.length} Client${d.clients.length === 1 ? '' : 's'}`); openClients(true);
+    }catch(e){ $('#pc-st').innerHTML = '⚠️ ' + esc(e.message); }
+  };
+  if(!isNew) $('#pc-x').onclick = () => { if(!confirmTwice('#pc-x')) return; CL.pcs = CL.pcs.filter(p => p.id !== pc.id); store('m2_pcs', CL.pcs); closeSheet(); openClients(true); };
 }
 
 /* ================= Sync über den eigenen Server (PocketBase, wie bei TCG Multiversum) ================= */

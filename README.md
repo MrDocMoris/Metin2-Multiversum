@@ -12,6 +12,7 @@ Dein Metin2-Begleiter für den Server Ruby – im gleichen Stil und mit dem glei
 - **Wiki-Bibliothek**: die Themen-Seiten des Wikis (Drachensteinalchemie, Systeme, Klassen, Ausrüstung, Quests, Truhen, Maps …) zum Lesen in der App, mit Suche, Favoriten, „Neu im Wiki“ und Offline-Speicher
 - **Werkzeuge**: Tages-Checkliste (setzt sich morgens zurück), Biologen-Begleiter mit Erinnerung nach der Wartezeit, Boss-Respawn-Timer, Fertigkeits-Planer (Bücher/Seelensteine mit Lese-Erinnerung), Laufzeiten für Pets, Reittiere, Kostüme und Premium-Buffs (z. B. Handschuh des Diebes, Autojagd) mit Ablauf-Erinnerung, Mondlicht-Abend mit Checkliste
 - **Weitere Werkzeuge**: Buff-Timer (Tränke & Elixiere, auf Wunsch wiederholend), Dungeon-Abklingzeiten, tägliche Belohnungen, Quest-Liste mit Wiki-Anleitung, Kräuter-Vorrat, Talismane & Drachensteine mit Zielen
+- **📺 Clients**: deine Metin2-Fenster vom PC live in der App ansehen (nur Zuschauen) – dafür läuft auf dem PC der kleine **Metin2-Viewer** (`pc/`, fertige EXE unter Releases)
 - **Zwei Designs**: „Multiversum“ (Sterne & Neon) und „Metin2“ (Stein, Gold & Rot), umschaltbar in den Einstellungen
 - **Kalender** als Monatsansicht (eigene Termine, große Events, Zusatz-Events, markierte Drops, Wartung)
 - **Maps** aus dem Wiki: alle Monster und Metins je Map nach Level, was dort droppt, eigene Notizen
@@ -28,6 +29,7 @@ Dein Metin2-Begleiter für den Server Ruby – im gleichen Stil und mit dem glei
 - `daten/wiki.json` – Ergebnis davon; die App lädt es beim Start, wenn es neuer ist
 - `tools/events.py` / `daten/events.json` – Event-Termine, Wartungen und Neuigkeiten aus https://board.de.metin2.gameforge.com
 - `native/InfoWorker.java` – Android-Hintergrunddienst für die Forum-Meldungen
+- `pc/metin2_viewer.py` – PC-Programm für Windows, nimmt nur die Metin2-Fenster auf und stellt sie im WLAN bereit (Adresse + Code); `.github/workflows/viewer.yml` testet und baut daraus `Metin2-Viewer.exe`
 - `server/` – Erweiterung für den eigenen PocketBase-Server (Sync)
 - `.github/workflows/events.yml` – holt die Event-Termine jeden Tag um ca. 6:37 und 16:37 Uhr
 - `.github/workflows/wiki.yml` – holt die Wiki-Daten am 1. und 15. jedes Monats (oder per Hand)
