@@ -1308,8 +1308,20 @@ function showUpdateSheet(){
     <p class="muted" style="margin:0 0 10px">Du hast 1.${APP_BUILD}.${u.size ? ` Download ca. ${(u.size / 1048576).toLocaleString('de-DE', {maximumFractionDigits:1})} MB.` : ''}</p>
     ${notes ? `<div style="white-space:pre-wrap;background:var(--panel2);border-radius:10px;padding:10px;font-size:14px;margin-bottom:12px">${esc(notes)}</div>` : ''}
     <div class="btns"><button class="btn pri" id="u-go">Jetzt aktualisieren</button><button class="btn" id="u-later">Später</button></div>
-    <p class="muted" style="font-size:12px;margin-top:10px">Die neue APK wird im Browser geladen. Danach auf die Datei tippen und „Installieren" wählen. Deine Daten bleiben erhalten.</p>`);
-  $('#u-go').onclick = () => openUrl(u.url);
+    <p class="muted" style="font-size:12px;margin-top:10px">Die App lädt das Update direkt herunter. Danach auf „Installieren“ tippen und Androids Abfrage bestätigen.</p>`);
+  const updater = plug('AppUpdater');
+  const pending = store('m2_pending_update');
+  if(NATIVE && updater && pending && pending.build === u.build) $('#u-go').textContent = 'Installieren';
+  $('#u-go').onclick = async () => {
+    if(!NATIVE || !updater){ openUrl(u.url); return; }
+    const b = $('#u-go'); b.disabled = true;
+    try{
+      const p = store('m2_pending_update');
+      if(p && p.build === u.build){ await updater.install({id:p.id}); }
+      else { const d = await updater.download({url:u.url}); store('m2_pending_update',{build:u.build,id:d.id}); b.textContent = 'Installieren'; toast('Download gestartet – nach Abschluss installieren'); }
+    }catch(e){ toast(e.message || 'Update fehlgeschlagen'); }
+    finally{ b.disabled = false; }
+  };
   $('#u-later').onclick = () => { store('m2_upd_skip', u.build); closeSheet(); };
 }
 
