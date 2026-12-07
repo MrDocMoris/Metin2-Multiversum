@@ -1,7 +1,7 @@
 {
-  "build": 10,
-  "version": "1.10",
-  "size": 5972723,
-  "apk": "https://github.com/MrDocMoris/Metin2-Multiversum/releases/download/v1.10/Metin2-Multiversum.apk",
-  "notes": "Clients von unterwegs: Cloudflare-Weg mit langem Schlüssel, Sperre nach Fehlversuchen, kleinere Bilder unterwegs"
+  "build": 11,
+  "version": "1.11",
+  "size": 5973858,
+  "apk": "https://github.com/MrDocMoris/Metin2-Multiversum/releases/download/v1.11/Metin2-Multiversum.apk",
+  "notes": "Add Metin2 calculators and harden live viewer, updates and sync"
 }
