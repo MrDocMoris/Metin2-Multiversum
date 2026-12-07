@@ -1284,7 +1284,7 @@ async function checkUpdate(manual){
   if(!APP_BUILD && !manual) return;
   try{
     let r;
-    try{ r = await fetch(UPDATE_INFO + '?t=' + Date.now(), {cache:'no-store'}); }
+    try{ r = await fetch(UPDATE_INFO + '?t=' + Date.now(), {cache:'no-store', signal:AbortSignal.timeout(15000)}); }
     catch(e){ if(manual) toast('Keine Verbindung – bist du online?'); return; }
     if(!r.ok){ if(manual) toast(r.status === 404 ? 'Update-Info nicht gefunden – ist das GitHub-Repo öffentlich?' : `Update-Server antwortet nicht (Fehler ${r.status})`); return; }
     const v = await r.json();
@@ -1292,7 +1292,7 @@ async function checkUpdate(manual){
     if(!Number.isSafeInteger(build) || build < 1 || v.apk !== 'https://github.com/MrDocMoris/Metin2-Multiversum/releases/download/v1.' + build + '/Metin2-Multiversum.apk') throw new Error('Ungültige Update-Quelle');
     S.update = (build > APP_BUILD && v.apk) ? {build, url:v.apk, notes:v.notes || '', size:v.size} : null;
     renderUpdateInfo();
-    if(S.update){ if(manual || store('m2_upd_skip') !== build) showUpdateSheet(); }
+    if(S.update){ if(manual || (store('m2_upd_skip') !== build && !$('#sheet').classList.contains('on'))) showUpdateSheet(); }
     else if(manual) toast('Du hast die neueste Version');
   }catch(e){ if(manual) toast('Update-Info ist fehlerhaft'); }
 }
@@ -2436,7 +2436,16 @@ setTimeout(() => refreshLib(false), 1500);
 setTimeout(() => { syncBgPrefs(); if(srvOn()) syncNow().catch(() => {}); }, 3000);
 setInterval(() => { if(document.hidden) return; renderBadges(); if(S.view === 'home') renderHome(); else if(S.view === 'events') renderEvents(); }, 60000);
 document.addEventListener('visibilitychange', () => { if(!document.hidden){ renderBadges(); maybeRefreshOff(); if(srvOn() && Date.now() - (S.cfg.srvSyncAt || 0) > 60000) syncNow().catch(() => {}); if(S.view === 'home') renderHome(); else if(S.view === 'events') renderEvents(); } });
-setTimeout(() => checkUpdate(false), 2500);
+let updateBusy = false, lastUpdateAttempt = 0;
+async function autoCheckUpdate(){
+  if(document.hidden || updateBusy || Date.now() - lastUpdateAttempt < 60000) return;
+  updateBusy = true; lastUpdateAttempt = Date.now();
+  try{ await checkUpdate(false); }finally{ updateBusy = false; }
+}
+setTimeout(autoCheckUpdate, 2500);
+setInterval(autoCheckUpdate, 300000);
+document.addEventListener('visibilitychange', () => { if(!document.hidden) autoCheckUpdate(); });
+window.addEventListener('online', autoCheckUpdate);
 if(NATIVE){
   setTimeout(async () => { if(S.cfg.notify) await askNotify(false); scheduleReminders(); }, 1200);
   { const t = store('m2_lastbk'); if(!t || ymd(new Date(t)) !== todayStr()) setTimeout(() => writeBackup(false), 4000); }
