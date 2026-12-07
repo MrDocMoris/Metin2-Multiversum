@@ -1288,7 +1288,8 @@ async function checkUpdate(manual){
     catch(e){ if(manual) toast('Keine Verbindung – bist du online?'); return; }
     if(!r.ok){ if(manual) toast(r.status === 404 ? 'Update-Info nicht gefunden – ist das GitHub-Repo öffentlich?' : `Update-Server antwortet nicht (Fehler ${r.status})`); return; }
     const v = await r.json();
-    const build = parseInt(v.build, 10);
+    const build = Number(v.build);
+    if(!Number.isSafeInteger(build) || build < 1 || v.apk !== 'https://github.com/MrDocMoris/Metin2-Multiversum/releases/download/v1.' + build + '/Metin2-Multiversum.apk') throw new Error('Ungültige Update-Quelle');
     S.update = (build > APP_BUILD && v.apk) ? {build, url:v.apk, notes:v.notes || '', size:v.size} : null;
     renderUpdateInfo();
     if(S.update){ if(manual || store('m2_upd_skip') !== build) showUpdateSheet(); }
@@ -1756,13 +1757,36 @@ function toolStatus(k){
   };
   try{ return st[k](); }catch(e){ return ''; }
 }
-const TOOL_LIST = [['clients', '📺', 'Clients'], ['check', '✅', 'Checkliste'], ['bio', '🧪', 'Biologe'], ['buffs', '⚗️', 'Buff-Timer'], ['dungeons', '🏰', 'Dungeons'], ['boss', '👹', 'Boss-Timer'], ['skills', '📘', 'Fertigkeiten'], ['pets', '⏳', 'Laufzeiten'], ['daily', '🎁', 'Täglich'], ['quests', '📜', 'Quests'], ['gear', '🔮', 'Talisman & Steine'], ['herbs', '🌿', 'Kräuter'], ['cal', '🗓️', 'Kalender'], ['maps', '🗺️', 'Maps']];
+const TOOL_LIST = [['clients', '📺', 'Clients'], ['check', '✅', 'Checkliste'], ['bio', '🧪', 'Biologe'], ['buffs', '⚗️', 'Buff-Timer'], ['dungeons', '🏰', 'Dungeons'], ['boss', '👹', 'Boss-Timer'], ['skills', '📘', 'Fertigkeiten'], ['pets', '⏳', 'Laufzeiten'], ['daily', '🎁', 'Täglich'], ['quests', '📜', 'Quests'], ['gear', '🔮', 'Talisman & Steine'], ['herbs', '🌿', 'Kräuter'], ['cal', '🗓️', 'Kalender'], ['maps', '🗺️', 'Maps'], ['calc', '🧮', 'Rechner']];
+function openCalculators(){
+  openSheet(`<h2>🧮 Metin2-Rechner</h2>
+  <label class="f">Drachenmünzen ohne Bonus</label><input id="calc-dm" type="number" min="0" value="0">
+  <label class="f">Happy Hour (%)</label><input id="calc-bonus" type="number" min="0" value="30">
+  <label class="f">Preis in Euro</label><input id="calc-euro" type="number" min="0" step="0.01" value="0">
+  <p id="calc-result"></p>
+  <h3>Yang und Won</h3><label class="f">Won</label><input id="calc-won" type="number" min="0" value="0">
+  <label class="f">Yang</label><input id="calc-yang" type="number" min="0" value="0"><p id="calc-money"></p>
+  <h3>Upp-Kosten (Schätzung)</h3><label class="f">Kosten je Versuch in Yang</label><input id="calc-cost" type="number" min="0" value="0">
+  <label class="f">Erfolgschance (%)</label><input id="calc-chance" type="number" min="0.01" max="100" value="50"><p id="calc-upp"></p>
+  <p class="muted">Erwartungswert bei gleicher, unabhängiger Erfolgschance; Verluste und Rückstufungen nicht berücksichtigt.</p>`);
+  const num = id => Math.max(0, Number($(id).value) || 0);
+  const fmt = n => n.toLocaleString('de-DE', {maximumFractionDigits:2});
+  const update = () => {
+    const dm = Math.floor(num('#calc-dm') * (1 + num('#calc-bonus') / 100));
+    $('#calc-result').textContent = fmt(dm) + ' DM' + (dm && num('#calc-euro') ? ' · ' + fmt(num('#calc-euro') / dm * 100) + ' € je 100 DM' : '');
+    const total = num('#calc-won') * 100000000 + num('#calc-yang');
+    $('#calc-money').textContent = fmt(Math.floor(total / 100000000)) + ' Won + ' + fmt(total % 100000000) + ' Yang';
+    const p = num('#calc-chance');
+    $('#calc-upp').textContent = p > 0 && p <= 100 ? 'Ø ' + fmt(100 / p) + ' Versuche · ' + fmt(num('#calc-cost') * 100 / p) + ' Yang' : 'Erfolgschance zwischen 0 und 100 % eingeben';
+  };
+  $('#sheet input').forEach(el => el.addEventListener('input', update)); update();
+}
 function toolsBlock(){
   return `<h3>🧰 Werkzeuge</h3><div class="tgrid">${TOOL_LIST.map(([k, ic, t]) => { const s = toolStatus(k); const hot = /🟢|⛔/.test(s);
     return `<button class="tcell${hot ? ' hot' : ''}" data-tool="${k}"><span class="tic">${ic}</span><span class="ttx"><b>${t}</b><small>${esc(s)}</small></span></button>`; }).join('')}</div>`;
 }
 function wireTools(root){
-  $$(root + ' [data-tool]').forEach(b => b.onclick = () => ({clients:openClients, check:openCheck, bio:openBio, boss:openBoss, pets:openPets, skills:openSkills, cal:openCal, buffs:openBuffs, dungeons:openDungeons, daily:openDaily, quests:openQuests, herbs:openHerbs, gear:openGear, maps:() => { wikiF = 'maps'; showView('wiki'); }})[b.dataset.tool]());
+  $$(root + ' [data-tool]').forEach(b => b.onclick = () => ({calc:openCalculators, clients:openClients, check:openCheck, bio:openBio, boss:openBoss, pets:openPets, skills:openSkills, cal:openCal, buffs:openBuffs, dungeons:openDungeons, daily:openDaily, quests:openQuests, herbs:openHerbs, gear:openGear, maps:() => { wikiF = 'maps'; showView('wiki'); }})[b.dataset.tool]());
 }
 
 /* ---- Erinnerungen der Werkzeuge (werden in doSchedule eingeplant) ---- */
@@ -2155,7 +2179,7 @@ async function fetchKey(pc){
   try{ const r = await pcFetch(pcBase(pc) + '/fernzugang?code=' + encodeURIComponent(pc.code), 4000); if(!r.ok) return; const j = await r.json();
     if(j.schluessel && j.schluessel !== pc.key){ pc.key = j.schluessel; const i = CL.pcs.findIndex(p => p.id === pc.id); if(i >= 0){ CL.pcs[i].key = pc.key; store('m2_pcs', CL.pcs.map(({_route, _routeAt, ...x}) => x)); } } }catch(e){}
 }
-function stopClients(){ clearTimeout(CL.timer); CL.timer = null; CL.live = null; }
+function stopClients(){ clearTimeout(CL.timer); CL.timer = null; CL.live = null; const img = $('#lv-img'); if(img && img.src.startsWith('blob:')) URL.revokeObjectURL(img.src); }
 function clientsCard(){ return ''; }
 
 function openClients(fromHist){
@@ -2212,7 +2236,7 @@ async function refreshClientList(){
 function openLive(pcId, cid, nr, fromHist){
   if(!fromHist) S.hist.push(f => openLive(pcId, cid, nr, f));
   const pc = CL.pcs.find(p => p.id === pcId); if(!pc) return;
-  stopClients(); CL.live = {pc, cid};
+  stopClients(); CL.live = {pc, cid}; const live = CL.live;
   const c = {nr};
   subPage({head:`<div style="font-size:26px">📺</div><h1>${esc(clName(pc, c))}</h1><button class="chip" id="lv-name">✎</button>`, body:`
     <div class="lvwrap" id="lv-wrap"><img id="lv-img" alt=""><div class="lvinfo" id="lv-info">Verbinde …</div></div>
@@ -2222,17 +2246,19 @@ function openLive(pcId, cid, nr, fromHist){
   let last = Date.now(), n = 0, bad = 0;
   const img = $('#lv-img'), info = $('#lv-info');
   const loop = async () => {
-    if(!CL.live || CL.live.cid !== cid || !$('#lv-img')) return;
+    if(CL.live !== live || !img.isConnected) return;
+    if(document.hidden){ CL.timer = setTimeout(loop, 1000); return; }
     const t0 = Date.now();
     try{
       const w = Math.min(1280, Math.round((document.fullscreenElement ? screen.width : img.clientWidth || 390) * (window.devicePixelRatio || 1)));
       const remote = pc._route === 'remote';
       const bl = await pcGet(pc, `/bild/${cid}?w=${remote ? Math.min(w, CL.remoteW || 960) : w}`, 8000);
+      if(CL.live !== live || !img.isConnected) return;
       const u = URL.createObjectURL(bl), old = img.src; img.src = u; if(old.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(old), 1000);
       n++; bad = 0;
       if(Date.now() - last > 2000){ info.textContent = `🟢 live ${routeLabel(pc)} · ${(n * 1000 / (Date.now() - last)).toFixed(1)} Bilder/s · ${Math.round(bl.size / 1024)} KB`; last = Date.now(); n = 0; }
     }catch(e){ bad++; info.textContent = bad > 2 ? '⚠️ ' + e.message : 'Verbinde …'; }
-    CL.timer = setTimeout(loop, Math.max(50, 1000 / CL.fps - (Date.now() - t0)));
+    if(CL.live === live) CL.timer = setTimeout(loop, Math.max(50, 1000 / CL.fps - (Date.now() - t0), bad ? Math.min(8000, 500 * 2 ** Math.min(bad, 4)) : 0));
   };
   loop();
   $$('#lv-fps button').forEach(b => b.onclick = () => { CL.fps = +b.dataset.v; store('m2_clfps', CL.fps); $$('#lv-fps button').forEach(x => x.classList.toggle('on', x === b)); });
@@ -2335,7 +2361,7 @@ function applyPayload(p, merge){
   if(t.quests) T.quests = merge ? Object.assign({}, t.quests, T.quests) : t.quests;
   ['bosses', 'pets', 'skills', 'buffs', 'dungeons', 'daily', 'herbs', 'gear'].forEach(k => { if(t[k] || !merge) T[k] = byId(T[k], t[k] || []); });
   if(p.mapNotes){ S.mapNotes = merge ? Object.assign({}, p.mapNotes, S.mapNotes || {}) : p.mapNotes; store('m2_mapnotes', S.mapNotes); }
-  if(p.cfg) Object.assign(S.cfg, p.cfg);
+  if(p.cfg) for(const k of ['char','cls','lvl','server','offFav','offNotify','remind']) if(Object.prototype.hasOwnProperty.call(p.cfg,k)) S.cfg[k] = p.cfg[k];
   store('m2_events', S.events); store('m2_drops', S.drops); store('m2_sessions', S.sessions); store('m2_active', S.active); store('m2_prices', S.prices); store('m2_cfg', S.cfg);
   ['check', 'bio', 'bosses', 'pets', 'skills', 'moon', 'buffs', 'dungeons', 'daily', 'quests', 'herbs', 'gear'].forEach(k => store('m2_' + k, T[k]));
   scheduleReminders(); renderAll();
@@ -2361,7 +2387,7 @@ async function syncNow(manual){
       if(!remoteNew) msg = '⬆️ Auf den Server gesichert';
       S.cfg.srvLast = payload.ts;
     } else S.cfg.srvLast = Math.max(last, remote ? remote.ts : 0);
-    S.cfg.srvRec = rec.id; S.cfg.srvSyncAt = Date.now(); store('m2_cfg', S.cfg); store('m2_dirty', 0);
+    S.cfg.srvRec = rec.id; S.cfg.srvSyncAt = Date.now(); store('m2_cfg', S.cfg); if((store('m2_dirty') || 0) <= S.cfg.srvLast) store('m2_dirty', 0); else srvSchedule();
     if(manual) toast(msg);
     return true;
   }catch(e){ if(manual) toast(e.message); throw e; }
