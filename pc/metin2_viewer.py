@@ -6,7 +6,8 @@ drückt keine Tasten und verändert nichts am Client.
 
 Läuft auf Windows 10/11. Die App verbindet sich im WLAN mit Adresse + Code.
 """
-import io, json, os, random, secrets, socket, sys, threading, time, traceback
+import io, json, os, secrets, socket, sys, threading, time, traceback
+from collections import OrderedDict
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
@@ -37,7 +38,7 @@ def load_cfg():
             c = json.load(f)
     except Exception:
         c = {}
-    c.setdefault('code', f'{random.randint(0, 999999):06d}')
+    c.setdefault('code', f'{secrets.randbelow(1000000):06d}')
     c.setdefault('schluessel', secrets.token_urlsafe(24))  # langer Schlüssel für den Zugriff von unterwegs
     c.setdefault('port', PORT)
     c.setdefault('quality', 65)
@@ -150,15 +151,16 @@ def is_black(img):
     return max(sum(px) for px in small.getdata()) < 30
 
 
-_cache = {}  # hwnd -> (zeit, jpeg)
+_cache = OrderedDict()  # bounded JPEG cache
 _lock = threading.Lock()
 
 
 def frame(hwnd, width=None, qual=None):
-    now = time.time()
+    now = time.monotonic()
     with _lock:
         c = _cache.get((hwnd, width, qual))
         if c and now - c[0] < 0.15:
+            _cache.move_to_end((hwnd, width, qual))
             return c[1]
     if not win32gui.IsWindow(hwnd):
         return None
@@ -191,6 +193,9 @@ def frame(hwnd, width=None, qual=None):
     data = buf.getvalue()
     with _lock:
         _cache[(hwnd, width, qual)] = (now, data)
+        _cache.move_to_end((hwnd, width, qual))
+        while len(_cache) > 32:
+            _cache.popitem(last=False)
     return data
 
 
@@ -245,7 +250,7 @@ class Handler(BaseHTTPRequestHandler):
         FAILS[ip] = fails
         if len(fails) >= 8:
             return self._send(429, {'fehler': 'Zu viele falsche Versuche – 15 Minuten gesperrt'})
-        ok = key == CFG['schluessel'] or (not remote and code == CFG['code'])
+        ok = secrets.compare_digest(key.encode('utf-8'), CFG['schluessel'].encode('utf-8')) or (not remote and secrets.compare_digest(code.encode('utf-8'), CFG['code'].encode('utf-8')))
         if not ok:
             fails.append(now)
             time.sleep(0.5)  # Raten erschweren
@@ -269,13 +274,17 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(404, {'fehler': 'Client nicht gefunden'})
                 w = int((q.get('w') or ['0'])[0]) or None
                 qual = int((q.get('q') or ['0'])[0]) or None
+                if (w is not None and w < 1) or (qual is not None and not 1 <= qual <= 100):
+                    return self._send(400, {'fehler': 'Ungültige Bildparameter'})
                 data = frame(hwnd, w, qual)
                 if not data:
                     return self._send(404, {'fehler': 'Kein Bild'})
                 return self._send(200, data, 'image/jpeg')
-        except Exception as e:
+        except ValueError:
+            return self._send(400, {'fehler': 'Ungültige Anfrage'})
+        except Exception:
             traceback.print_exc()
-            return self._send(500, {'fehler': str(e)})
+            return self._send(500, {'fehler': 'Interner Fehler'})
         return self._send(404, {'fehler': 'Unbekannt'})
 
 
@@ -306,7 +315,7 @@ def run_gui():
     status.pack(padx=24, anchor='w')
 
     def neuer_code():
-        CFG['code'] = f'{random.randint(0, 999999):06d}'
+        CFG['code'] = f'{secrets.randbelow(1000000):06d}'
         save_cfg()
         root.destroy()
         run_gui()
