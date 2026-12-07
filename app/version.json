@@ -1,7 +1,7 @@
 {
-  "build": 11,
-  "version": "1.11",
-  "size": 5973858,
-  "apk": "https://github.com/MrDocMoris/Metin2-Multiversum/releases/download/v1.11/Metin2-Multiversum.apk",
-  "notes": "Add Metin2 calculators and harden live viewer, updates and sync"
+  "build": 12,
+  "version": "1.12",
+  "size": 5974007,
+  "apk": "https://github.com/MrDocMoris/Metin2-Multiversum/releases/download/v1.12/Metin2-Multiversum.apk",
+  "notes": "Retry automatic update checks on resume, reconnect and periodic interval"
 }
