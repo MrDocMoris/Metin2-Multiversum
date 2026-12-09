@@ -1,0 +1,55 @@
+name: Artifact cleanup
+on:
+  workflow_dispatch:
+    inputs:
+      delete:
+        description: Delete eligible artifacts (false = preview)
+        type: boolean
+        default: false
+  schedule:
+    - cron: '23 3 * * *'
+permissions:
+  actions: write
+  contents: read
+concurrency:
+  group: artifact-cleanup
+  cancel-in-progress: false
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        env:
+          DELETE_ENABLED: ${{ github.event_name == 'workflow_dispatch' && inputs.delete }}
+        with:
+          script: |
+            const repo = context.repo;
+            const artifacts = await github.paginate(github.rest.actions.listArtifactsForRepo, {...repo, per_page:100});
+            const runs = new Map();
+            for (const a of artifacts) {
+              const id = a.workflow_run?.id;
+              if (!id || runs.has(id)) continue;
+              const {data} = await github.rest.actions.getWorkflowRun({...repo, run_id:id});
+              runs.set(id,data);
+            }
+            const protectedKeys = new Set();
+            const key = (a,r) => JSON.stringify([r.workflow_id,r.head_branch,a.name]);
+            const sorted = artifacts.sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at));
+            const candidates = [];
+            for (const a of sorted) {
+              const r = runs.get(a.workflow_run?.id);
+              if (!r || r.status !== 'completed' || !['main','dev'].includes(r.head_branch)) continue;
+              const k = key(a,r);
+              if (r.conclusion === 'success' && !a.expired && !protectedKeys.has(k)) {
+                protectedKeys.add(k);
+                continue;
+              }
+              const days = r.head_branch === 'dev' ? 3 : 7;
+              if (Date.now()-Date.parse(a.created_at) < days*86400000) continue;
+              candidates.push(a);
+            }
+            core.info('Candidates: '+candidates.length+'; bytes: '+candidates.reduce((n,a)=>n+a.size_in_bytes,0));
+            for (const a of candidates) {
+              core.info(JSON.stringify({id:a.id,name:a.name,bytes:a.size_in_bytes}));
+              if (process.env.DELETE_ENABLED === 'true') await github.rest.actions.deleteArtifact({...repo,artifact_id:a.id});
+            }
