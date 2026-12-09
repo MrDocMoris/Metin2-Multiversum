@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/github-script@v7
         env:
-          DELETE_ENABLED: ${{ github.event_name == 'workflow_dispatch' && inputs.delete }}
+          DELETE_ENABLED: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.delete) }}
         with:
           script: |
             const repo = context.repo;
