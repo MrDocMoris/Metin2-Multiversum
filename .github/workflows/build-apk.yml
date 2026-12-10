@@ -9,6 +9,7 @@ on:
       - .github/workflows/build-apk.yml
       - native/**
       - daten/wiki.json
+      - app/native-min.txt
   workflow_dispatch:
 
 permissions:
@@ -52,7 +53,7 @@ jobs:
           mkdir -p build/www
           cd build
           npm init -y > /dev/null
-          npm i --no-audit --no-fund @capacitor/core@7 @capacitor/android@7 @capacitor/browser@7 @capacitor/app@7 @capacitor/local-notifications@7 @capacitor/filesystem@7 @capacitor/preferences@7
+          npm i --no-audit --no-fund @capacitor/core@7 @capacitor/android@7 @capacitor/browser@7 @capacitor/app@7 @capacitor/local-notifications@7 @capacitor/filesystem@7 @capacitor/preferences@7 @capgo/capacitor-updater@7
           npm i --no-audit --no-fund -D @capacitor/cli@7
           cp ../metin2.html www/index.html
           sed -i 's/const APP_BUILD = 0;/const APP_BUILD = ${{ github.run_number }};/' www/index.html
@@ -60,7 +61,9 @@ jobs:
           cp node_modules/@capacitor/core/dist/capacitor.js www/capacitor.js
           cp ../assets/icon.svg www/icon.svg
           if [ -f ../daten/wiki.json ]; then cp ../daten/wiki.json www/wiki.json; fi
-          echo '{"appId":"de.mrdocmoris.metin2","appName":"Metin2-Multiversum","webDir":"www","server":{"cleartext":true},"android":{"allowMixedContent":true}}' > capacitor.config.json
+          # Automatische Updates ohne APK (nur App-Dateien, eigener Download von GitHub – keine Cloud, keine Statistik)
+          jq -n '{appId:"de.mrdocmoris.metin2", appName:"Metin2-Multiversum", webDir:"www", server:{cleartext:true}, android:{allowMixedContent:true}, plugins:{CapacitorUpdater:{autoUpdate:false, statsUrl:"", updateUrl:"", channelUrl:"", appReadyTimeout:15000, autoDeleteFailed:true, autoDeletePrevious:true, resetWhenUpdate:true}}}' > capacitor.config.json
+          cat capacitor.config.json
           npx cap add android
           # Berechtigungen: Erinnerungen (genaue Uhrzeit) und Sicherung in "Dokumente" (ältere Android-Versionen)
           M=android/app/src/main/AndroidManifest.xml
@@ -138,7 +141,11 @@ jobs:
       - name: APK bauen
         run: |
           cd build
+          # App-Dateien für das automatische Update packen (index.html liegt oben im ZIP)
+          (cd www && zip -qr "$GITHUB_WORKSPACE/web.zip" .)
+          unzip -l "$GITHUB_WORKSPACE/web.zip" | grep -q ' index.html$'
           npx cap sync android
+          grep -q CapacitorUpdater android/app/src/main/assets/capacitor.config.json
           cd android
           chmod +x gradlew
           METIN_KEYSTORE="$GITHUB_WORKSPACE/signing/debug.keystore" ./gradlew assembleDebug --no-daemon
@@ -156,7 +163,9 @@ jobs:
           tag_name: v1.${{ github.run_number }}
           name: Metin2-Multiversum 1.${{ github.run_number }}
           body: ${{ github.event.head_commit.message }}
-          files: Metin2-Multiversum.apk
+          files: |
+            Metin2-Multiversum.apk
+            web.zip
 
       - name: Update-Info fuer die App (app/version.json)
         env:
@@ -167,12 +176,18 @@ jobs:
           SIZE=$(stat -c %s Metin2-Multiversum.apk)
           URL="https://github.com/${{ github.repository }}/releases/download/v1.$N/Metin2-Multiversum.apk"
           FIRST=$(printf '%s' "$NOTES" | head -1)
-          jq -n --argjson b "$N" --arg v "1.$N" --argjson s "$SIZE" --arg a "$URL" --arg n "$FIRST" \
-            '{build:$b, version:$v, size:$s, apk:$a, notes:$n}' > app/version.json
+          WEB="https://github.com/${{ github.repository }}/releases/download/v1.$N/web.zip"
+          # minNative: ab dieser APK-Version gehen Updates automatisch ohne APK.
+          # Ändert sich etwas an der APK selbst (native/, Workflow, Symbol), wird automatisch hochgesetzt -> dann kommt einmal eine neue APK.
+          H=$(cat .github/workflows/build-apk.yml assets/icon.svg $(find native -type f | sort) | sha256sum | cut -c1-16)
+          if [ ! -f app/native-min.txt ] || [ "$H" != "$(cat app/native-hash.txt 2>/dev/null)" ]; then echo "$N" > app/native-min.txt; echo "$H" > app/native-hash.txt; fi
+          MIN=$(cat app/native-min.txt)
+          jq -n --argjson b "$N" --arg v "1.$N" --argjson s "$SIZE" --arg a "$URL" --arg n "$FIRST" --arg w "$WEB" --argjson m "$MIN" \
+            '{build:$b, version:$v, size:$s, apk:$a, web:$w, minNative:$m, notes:$n}' > app/version.json
           cat app/version.json
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git add app/version.json
+          git add app/version.json app/native-min.txt app/native-hash.txt
           git commit -m "Version 1.$N veroeffentlicht"
           git pull --rebase origin main
           git push

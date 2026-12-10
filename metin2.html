@@ -363,6 +363,7 @@ body.m2 .chart .ln{stroke:#e9bc55}
 body.m2 .hlogo{filter:drop-shadow(0 0 8px rgba(233,188,85,.45)) sepia(.35) saturate(1.2) hue-rotate(-12deg)}
 body.m2 .sess.moon{background:linear-gradient(180deg,rgba(34,36,64,.95),rgba(16,14,28,.97));border-color:#8f9ad8;box-shadow:inset 0 0 0 2px rgba(0,0,0,.4),0 0 16px rgba(120,140,255,.18)}
 body.m2 .sess.moon .li{background:rgba(10,8,20,.5)}
+.otabar{position:fixed;left:12px;right:12px;bottom:calc(76px + var(--safe-b));z-index:60;display:flex;gap:10px;align-items:center;text-align:left;padding:12px 14px;border-radius:16px;border:1px solid var(--acc);background:var(--panel);color:var(--text);font:inherit;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
 </style>
 </head>
 <body>
@@ -1234,7 +1235,7 @@ $('#gear').onclick = () => {
   $('#c-bk').onclick = () => writeBackup(true);
   $('#c-cp').onclick = async () => { try{ await navigator.clipboard.writeText(backupJSON()); toast('Sicherung kopiert'); }catch(e){ toast('Kopieren nicht möglich'); } };
   $('#c-imp').onclick = () => { openSheet(`<h2>Sicherung einfügen</h2><textarea id="imp-t" style="min-height:160px" placeholder="Hier die kopierte Sicherung einfügen"></textarea><div class="btns"><button class="btn pri" id="imp-go">Einfügen</button></div><p class="muted" style="font-size:12px">Vorhandene Einträge bleiben erhalten, neue kommen dazu.</p>`); $('#imp-go').onclick = () => importBackup($('#imp-t').value); };
-  $('#upd-check').onclick = () => { if(S.update) showUpdateSheet(); else checkUpdate(true); };
+  $('#upd-check').onclick = () => { if(S.otaReady) otaApply(); else if(S.update && !S.update.ota) showUpdateSheet(); else checkUpdate(true); };
   renderUpdateInfo(); renderNotifyInfo(); renderBackupInfo();
 };
 
@@ -1291,14 +1292,47 @@ async function checkUpdate(manual){
     const build = Number(v.build);
     if(!Number.isSafeInteger(build) || build < 1 || v.apk !== 'https://github.com/MrDocMoris/Metin2-Multiversum/releases/download/v1.' + build + '/Metin2-Multiversum.apk') throw new Error('Ungültige Update-Quelle');
     S.update = (build > APP_BUILD && v.apk) ? {build, url:v.apk, notes:v.notes || '', size:v.size} : null;
+    // Automatisches Update ohne APK: nur die App-Dateien werden ausgetauscht (geht, solange die installierte APK neu genug ist)
+    const UPD = NATIVE && plug('CapacitorUpdater');
+    if(S.update && UPD && v.web === 'https://github.com/MrDocMoris/Metin2-Multiversum/releases/download/v1.' + build + '/web.zip'){
+      let nat = 0; try{ nat = parseInt(String((await UPD.getBuiltinVersion()).version).split('.').pop(), 10) || 0; }catch(e){}
+      if(nat && nat >= (parseInt(v.minNative, 10) || Infinity)){ S.update.ota = true; renderUpdateInfo(); await otaLoad(UPD, build, v.web, manual); return; }
+    }
     renderUpdateInfo();
     if(S.update){ if(manual || (store('m2_upd_skip') !== build && !$('#sheet').classList.contains('on'))) showUpdateSheet(); }
     else if(manual) toast('Du hast die neueste Version');
   }catch(e){ if(manual) toast('Update-Info ist fehlerhaft'); }
 }
+let _otaBusy = false;
+async function otaLoad(UPD, build, url, manual){
+  if(S.otaReady && S.otaReady.build === build){ showOtaBar(); if(manual) otaApply(); return; }
+  if(_otaBusy) return; _otaBusy = true;
+  try{
+    const ver = '1.' + build;
+    let b = null; try{ b = ((await UPD.list()).bundles || []).find(x => x.version === ver && x.status !== 'error'); }catch(e){}
+    if(!b){ if(manual) toast(`Update ${ver} wird geladen …`); b = await UPD.download({url, version:ver}); }
+    await UPD.next({id:b.id}); // wird spätestens beim nächsten Öffnen der App aktiv
+    S.otaReady = {build, id:b.id}; renderUpdateInfo(); showOtaBar();
+    if(manual) otaApply();
+  }catch(e){
+    console.log('Auto-Update:', e);
+    if(manual){ S.update.ota = false; showUpdateSheet(); }
+  }finally{ _otaBusy = false; }
+}
+function showOtaBar(){
+  if(!S.otaReady || $('#otabar')) return;
+  const b = document.createElement('button'); b.id = 'otabar'; b.className = 'otabar';
+  b.innerHTML = `✨ <span><b>Update 1.${S.otaReady.build} ist da</b> · Tippen zum Neustarten – sonst beim nächsten Öffnen</span>`;
+  b.onclick = otaApply; document.body.appendChild(b);
+}
+async function otaApply(){
+  const UPD = plug('CapacitorUpdater'); if(!UPD || !S.otaReady) return;
+  toast('Update wird eingespielt …');
+  try{ await UPD.set({id:S.otaReady.id}); }catch(e){ toast('Update klappt gerade nicht – kommt beim nächsten Öffnen'); }
+}
 function renderUpdateInfo(){
   const el = $('#upd-info'); if(!el) return;
-  el.innerHTML = `Version 1.${APP_BUILD || '–'}` + (S.update ? ` · <b style="color:var(--acc)">1.${S.update.build} verfügbar</b>` : '');
+  el.innerHTML = `Version 1.${APP_BUILD || '–'}` + (S.otaReady ? ` · <b style="color:var(--acc)">1.${S.otaReady.build} geladen – Neustart</b>` : S.update ? ` · <b style="color:var(--acc)">1.${S.update.build} verfügbar</b>` : '') + (NATIVE && window.Capacitor.isPluginAvailable && window.Capacitor.isPluginAvailable('CapacitorUpdater') ? '<br><small class="muted">Updates kommen automatisch</small>' : '');
 }
 function showUpdateSheet(){
   const u = S.update; if(!u) return;
@@ -2458,6 +2492,8 @@ setTimeout(autoCheckUpdate, 2500);
 setInterval(autoCheckUpdate, 300000);
 document.addEventListener('visibilitychange', () => { if(!document.hidden) autoCheckUpdate(); });
 window.addEventListener('online', autoCheckUpdate);
+// App ist fehlerfrei gestartet -> Update behalten (sonst springt sie automatisch auf die vorige Version zurück)
+if(NATIVE && plug('CapacitorUpdater')) plug('CapacitorUpdater').notifyAppReady().catch(() => {});
 if(NATIVE){
   setTimeout(async () => { if(S.cfg.notify) await askNotify(false); scheduleReminders(); }, 1200);
   { const t = store('m2_lastbk'); if(!t || ymd(new Date(t)) !== todayStr()) setTimeout(() => writeBackup(false), 4000); }
