@@ -1,7 +1,9 @@
 {
-  "build": 12,
-  "version": "1.12",
-  "size": 5974007,
-  "apk": "https://github.com/MrDocMoris/Metin2-Multiversum/releases/download/v1.12/Metin2-Multiversum.apk",
-  "notes": "Retry automatic update checks on resume, reconnect and periodic interval"
+  "build": 14,
+  "version": "1.14",
+  "size": 7250670,
+  "apk": "https://github.com/MrDocMoris/Metin2-Multiversum/releases/download/v1.14/Metin2-Multiversum.apk",
+  "web": "https://github.com/MrDocMoris/Metin2-Multiversum/releases/download/v1.14/web.zip",
+  "minNative": 14,
+  "notes": "Automatische Updates ohne APK (wie bei Familien-Multiversum)"
 }
