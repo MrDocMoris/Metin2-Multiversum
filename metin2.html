@@ -1294,9 +1294,9 @@ async function checkUpdate(manual){
     S.update = (build > APP_BUILD && v.apk) ? {build, url:v.apk, notes:v.notes || '', size:v.size} : null;
     // Automatisches Update ohne APK: nur die App-Dateien werden ausgetauscht (geht, solange die installierte APK neu genug ist)
     const UPD = NATIVE && plug('CapacitorUpdater');
-    if(S.update && UPD && v.web === 'https://github.com/MrDocMoris/Metin2-Multiversum/releases/download/v1.' + build + '/web.zip'){
+    if(S.update && UPD && /^[0-9a-f]{64}$/.test(v.checksum || '') && v.web === 'https://github.com/MrDocMoris/Metin2-Multiversum/releases/download/v1.' + build + '/web.zip'){
       let nat = 0; try{ nat = parseInt(String((await UPD.getBuiltinVersion()).version).split('.').pop(), 10) || 0; }catch(e){}
-      if(nat && nat >= (parseInt(v.minNative, 10) || Infinity)){ S.update.ota = true; renderUpdateInfo(); await otaLoad(UPD, build, v.web, manual); return; }
+      if(nat && nat >= (parseInt(v.minNative, 10) || Infinity)){ S.update.ota = true; renderUpdateInfo(); await otaLoad(UPD, build, v.web, v.checksum, manual); return; }
     }
     renderUpdateInfo();
     if(S.update){ if(manual || (store('m2_upd_skip') !== build && !$('#sheet').classList.contains('on'))) showUpdateSheet(); }
@@ -1304,19 +1304,21 @@ async function checkUpdate(manual){
   }catch(e){ if(manual) toast('Update-Info ist fehlerhaft'); }
 }
 let _otaBusy = false;
-async function otaLoad(UPD, build, url, manual){
+async function otaLoad(UPD, build, url, checksum, manual){
   if(S.otaReady && S.otaReady.build === build){ showOtaBar(); if(manual) otaApply(); return; }
   if(_otaBusy) return; _otaBusy = true;
   try{
     const ver = '1.' + build;
     let b = null; try{ b = ((await UPD.list()).bundles || []).find(x => x.version === ver && x.status !== 'error'); }catch(e){}
-    if(!b){ if(manual) toast(`Update ${ver} wird geladen …`); b = await UPD.download({url, version:ver}); }
+    if(!b){ if(manual) toast(`Update ${ver} wird geladen …`); b = await UPD.download({url, version:ver, checksum}); }
     await UPD.next({id:b.id}); // wird spätestens beim nächsten Öffnen der App aktiv
     S.otaReady = {build, id:b.id}; renderUpdateInfo(); showOtaBar();
     if(manual) otaApply();
   }catch(e){
     console.log('Auto-Update:', e);
-    if(manual){ S.update.ota = false; showUpdateSheet(); }
+    // Klappt nicht -> sichtbar machen; „Nach Updates suchen“ holt dann die APK
+    S.update.ota = false; S.otaErr = String((e && e.message) || e); renderUpdateInfo();
+    if(manual) showUpdateSheet();
   }finally{ _otaBusy = false; }
 }
 function showOtaBar(){
@@ -1332,7 +1334,7 @@ async function otaApply(){
 }
 function renderUpdateInfo(){
   const el = $('#upd-info'); if(!el) return;
-  el.innerHTML = `Version 1.${APP_BUILD || '–'}` + (S.otaReady ? ` · <b style="color:var(--acc)">1.${S.otaReady.build} geladen – Neustart</b>` : S.update ? ` · <b style="color:var(--acc)">1.${S.update.build} verfügbar</b>` : '') + (NATIVE && window.Capacitor.isPluginAvailable && window.Capacitor.isPluginAvailable('CapacitorUpdater') ? '<br><small class="muted">Updates kommen automatisch</small>' : '');
+  el.innerHTML = `Version 1.${APP_BUILD || '–'}` + (S.otaReady ? ` · <b style="color:var(--acc)">1.${S.otaReady.build} geladen – Neustart</b>` : S.update ? ` · <b style="color:var(--acc)">1.${S.update.build} verfügbar</b>` : '') + (NATIVE && window.Capacitor.isPluginAvailable && window.Capacitor.isPluginAvailable('CapacitorUpdater') ? (S.otaErr ? '<br><small class="muted">Automatisches Update hat nicht geklappt – „Nach Updates suchen“ holt die APK</small>' : '<br><small class="muted">Updates kommen automatisch</small>') : '');
 }
 function showUpdateSheet(){
   const u = S.update; if(!u) return;

@@ -182,8 +182,10 @@ jobs:
           H=$(cat .github/workflows/build-apk.yml assets/icon.svg $(find native -type f | sort) | sha256sum | cut -c1-16)
           if [ ! -f app/native-min.txt ] || [ "$H" != "$(cat app/native-hash.txt 2>/dev/null)" ]; then echo "$N" > app/native-min.txt; echo "$H" > app/native-hash.txt; fi
           MIN=$(cat app/native-min.txt)
-          jq -n --argjson b "$N" --arg v "1.$N" --argjson s "$SIZE" --arg a "$URL" --arg n "$FIRST" --arg w "$WEB" --argjson m "$MIN" \
-            '{build:$b, version:$v, size:$s, apk:$a, web:$w, minNative:$m, notes:$n}' > app/version.json
+          # Prüfsumme der App-Dateien (SHA-256) – ohne die lädt das Update-Modul nichts
+          SUM=$(sha256sum web.zip | cut -d' ' -f1)
+          jq -n --argjson b "$N" --arg v "1.$N" --argjson s "$SIZE" --arg a "$URL" --arg n "$FIRST" --arg w "$WEB" --argjson m "$MIN" --arg c "$SUM" \
+            '{build:$b, version:$v, size:$s, apk:$a, web:$w, checksum:$c, minNative:$m, notes:$n}' > app/version.json
           cat app/version.json
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
