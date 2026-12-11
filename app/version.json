@@ -1,9 +1,10 @@
 {
-  "build": 14,
-  "version": "1.14",
-  "size": 7250670,
-  "apk": "https://github.com/MrDocMoris/Metin2-Multiversum/releases/download/v1.14/Metin2-Multiversum.apk",
-  "web": "https://github.com/MrDocMoris/Metin2-Multiversum/releases/download/v1.14/web.zip",
-  "minNative": 14,
-  "notes": "Automatische Updates ohne APK (wie bei Familien-Multiversum)"
+  "build": 15,
+  "version": "1.15",
+  "size": 7250805,
+  "apk": "https://github.com/MrDocMoris/Metin2-Multiversum/releases/download/v1.15/Metin2-Multiversum.apk",
+  "web": "https://github.com/MrDocMoris/Metin2-Multiversum/releases/download/v1.15/web.zip",
+  "checksum": "707a007dcf61feeb0872d5f2abaea9e8cd70983b28e88f1cf2b6ecfcb71a2641",
+  "minNative": 15,
+  "notes": "Automatisches Update repariert: Prüfsumme mitschicken"
 }
