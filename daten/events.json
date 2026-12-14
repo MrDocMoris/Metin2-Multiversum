@@ -1,5 +1,5 @@
 {
- "stand": "2026-12-09T18:09",
+ "stand": "2026-12-14T18:09",
  "quelle": "https://board.de.metin2.gameforge.com/index.php?thread/90381-eventkalender/",
  "plaene": [
   {
@@ -360,6 +360,11 @@
  },
  "neuigkeiten": [
   {
+   "titel": "Metin2 wird 20: Der Jubiläums-Countdown läuft!",
+   "url": "https://board.de.metin2.gameforge.com/index.php?thread/134984-metin2-wird-20-der-jubil%C3%A4ums-countdown-l%C3%A4uft/",
+   "datum": "2026-12-14T10:00:00+01:00"
+  },
+  {
    "titel": "Kontoregistrierung in der Wiki ab sofort geschlossen",
    "url": "https://board.de.metin2.gameforge.com/index.php?thread/134917-kontoregistrierung-in-der-wiki-ab-sofort-geschlossen/",
    "datum": "2026-11-27T15:47:25+01:00"
@@ -393,11 +398,6 @@
    "titel": "Bald Live: Neue Yohara-Boost-Server",
    "url": "https://board.de.metin2.gameforge.com/index.php?thread/134814-bald-live-neue-yohara-boost-server/",
    "datum": "2026-10-31T12:42:29+01:00"
-  },
-  {
-   "titel": "Der Countdown läuft: Teilt eure Erinnerungen!",
-   "url": "https://board.de.metin2.gameforge.com/index.php?thread/134775-der-countdown-l%C3%A4uft-teilt-eure-erinnerungen/",
-   "datum": "2026-10-23T11:00:00+02:00"
   }
  ]
 }
